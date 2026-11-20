@@ -1,0 +1,7 @@
+{
+  "url": "https://boards-api.greenhouse.io/v1/boards/gitlab/jobs?content=true",
+  "status": 200,
+  "date": "Fri, 20 Nov 2026 11:42:13 GMT",
+  "original_count": 246,
+  "sample_note": "First three records; Greenhouse total adjusted to sample length."
+}
