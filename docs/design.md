@@ -128,3 +128,11 @@ This is the implementation contract, not a claim that unbuilt screens have
 passed accessibility or visual review. The human chose magic links and Mailtrap via `.env`. P2 screens, live summary,
 local assets and no-JS form fallbacks are now implemented; see identity.md for
 actual verification and the remaining P3 Lighthouse gate.
+
+
+P3 now implements the ledger, facets, detail pages/pane, state/note controls, saved
+searches and shortcuts through typed BrowseView/JobView models and JinjaX
+components. Workspace.css is colocated with the workspace; keyboard behavior is
+a single external 68-line file. Scope remains descriptive until P4. The phase
+report contains the completed design checklist and actual browser/accessibility
+measurements; the list and country setup follow the same tokens in both themes.

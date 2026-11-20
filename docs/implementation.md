@@ -10,7 +10,7 @@ small vanilla JS file. Personal settings belong only in database profiles.
 | P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Complete: installed CLI and all checks pass |
 | P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Complete: 4,779 jobs / 51 companies, 64 tests; see ingestion-report.md |
 | P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Complete: magic links/Mailtrap, 111 tests, browser-verified profile flow |
-| P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Not started |
+| P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Complete: 131 tests, browser harness, p95 requests <23ms, Lighthouse 100 on all four pages |
 | P4 | Scope/evidence/projections, Python/SQL parity, 150 true-scope gold jobs, Confirmed precision >=90%, reliability report | Not started |
 | P5 | Public readiness: deployment, encrypted backup/restore drill, policy pages, source policy enforcement, admin, safe import, load/security checks | Not started |
 | P6 | Discovery and more ATS; 100+ detected companies from 50 seeds; precision report | Not started |
@@ -90,3 +90,15 @@ passes 111 tests plus lint/format and Pyright on Python 3.15.2. The profile flow
 was exercised in a real local browser at desktop/mobile sizes without CSP or
 console errors. Mailtrap delivery itself awaits human credentials, with SMTP
 TLS/message handling covered by mocks and local sign-in by an injected inbox.
+
+## P3 completed verification
+
+[P3 acceptance](p3-report.md) records search/indexing, URL state, triage and notes,
+saved-search isolation, source-policy handling, the review checklist and
+reproducible verification. `just check` passes 131 tests plus lint/format and
+Pyright. `just browser-check` guards real-browser sign-in, keyset reload/history,
+keyboard actions, mobile detail and no-JS personal flows. On a 10k-job fixture,
+repository p95 is <=44.92ms and complete in-process search request p95 is <=22.82ms
+for the measured text workload. Lighthouse accessibility is 100 on list/detail/
+sign-in/profile. Source policies are enforced before P5 rather than exposing full
+descriptions in the interim. Per-viewer inference and SQL parity remain P4.

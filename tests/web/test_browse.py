@@ -1,0 +1,578 @@
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
+
+import pytest
+from fastapi.testclient import TestClient
+from selectolax.lexbor import LexborHTMLParser
+from sqlalchemy import delete, event, func, insert, select, update
+
+from remotefit.auth.security import COOKIE
+from remotefit.domain.search import SearchParams
+from remotefit.ingest.sanitize import sanitize
+from remotefit.settings import Settings
+from remotefit.store.maintenance import reindex
+from remotefit.store.migrate import migrate
+from remotefit.store.models import applications, companies, jobs, metadata, user_job_state
+from remotefit.web.app import create_app
+
+BASE = "https://testserver"
+ORIGIN = {"Origin": BASE}
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/browse.db")
+    monkeypatch.setenv("BASE_URL", BASE)
+    migrate()
+    app = create_app(Settings())
+    now = datetime.now(UTC)
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            insert(companies),
+            [
+                {
+                    "id": 1,
+                    "name": "Acme",
+                    "slug": "acme",
+                    "first_seen_at": now.isoformat(),
+                    "suppressed_at": None,
+                },
+                {
+                    "id": 2,
+                    "name": "Suppressed Company",
+                    "slug": "suppressed",
+                    "first_seen_at": now.isoformat(),
+                    "suppressed_at": now.isoformat(),
+                },
+            ],
+        )
+        fixtures = [
+            (
+                1,
+                "Senior Python Engineer",
+                "remote",
+                "greenhouse",
+                "engineering",
+                "senior",
+                "USD",
+                120000,
+                "year",
+                1,
+            ),
+            (
+                2,
+                "Product Designer",
+                "remote",
+                "lever",
+                "design",
+                "unknown",
+                "GBP",
+                100000,
+                "year",
+                2,
+            ),
+            (3, "Data Engineer", "hybrid", "ashby", "data", "unknown", None, None, None, 3),
+            (
+                4,
+                "Closed Python Job",
+                "remote",
+                "greenhouse",
+                "engineering",
+                "senior",
+                None,
+                None,
+                None,
+                1,
+            ),
+            (
+                5,
+                "Suppressed Python Job",
+                "remote",
+                "greenhouse",
+                "engineering",
+                "unknown",
+                None,
+                None,
+                None,
+                1,
+            ),
+            (
+                6,
+                "Suppressed Company Job",
+                "remote",
+                "lever",
+                "engineering",
+                "unknown",
+                None,
+                None,
+                None,
+                1,
+            ),
+            (
+                7,
+                "Sales Account Executive",
+                "remote",
+                "ashby",
+                "sales",
+                "unknown",
+                "USD",
+                110,
+                "hour",
+                3,
+            ),
+            (
+                8,
+                "Engineering Manager",
+                "remote",
+                "greenhouse",
+                "engineering",
+                "manager",
+                "EUR",
+                140000,
+                "year",
+                4,
+            ),
+            (
+                9,
+                "Documentation Writer",
+                "unknown",
+                "lever",
+                "other",
+                "unknown",
+                None,
+                None,
+                None,
+                5,
+            ),
+            (10, "Customer Support", "remote", "lever", "support", "unknown", None, None, None, 45),
+        ]
+        for (
+            id,
+            title,
+            workplace,
+            source,
+            role,
+            seniority,
+            currency,
+            salary,
+            period,
+            days,
+        ) in fixtures:
+            conn.execute(
+                insert(jobs).values(
+                    id=id,
+                    company_id=2 if id == 6 else 1,
+                    source=source,
+                    external_id=str(id),
+                    url=f"https://example.org/jobs/{id}",
+                    apply_url=f"https://example.org/apply/{id}",
+                    title=title,
+                    workplace_type=workplace,
+                    role_family=role,
+                    seniority=seniority,
+                    location_raw="Worldwide" if id == 2 else "Remote — employer restrictions apply",
+                    salary_currency=currency,
+                    salary_max=salary,
+                    salary_period=period,
+                    description_text="Working with Python and distributed teams.",
+                    description_html_safe="<p>Working with Python and distributed teams.</p>",
+                    first_seen_at=now.isoformat(),
+                    last_seen_at=now.isoformat(),
+                    posted_at=(now - timedelta(days=days)).isoformat(),
+                    content_hash=str(id),
+                    closed_at=now.isoformat() if id == 4 else None,
+                    suppressed_at=now.isoformat() if id == 5 else None,
+                )
+            )
+        conn.execute(
+            insert(metadata.tables["job_scope"]).values(
+                job_id=2, kind="worldwide", explicit=1, p_intl=0.97
+            )
+        )
+    with TestClient(app, base_url=BASE) as client:
+        yield app, client
+
+
+def sign_in(app, client, email="alice@example.org"):
+    raw, auth = app.state.auth_store.dev_login(email)
+    client.cookies.set(COOKIE, raw)
+    return auth
+
+
+def csrf(client, path="/profile"):
+    node = LexborHTMLParser(client.get(path).text).css_first('input[name="csrf_token"]')
+    assert node is not None
+    return node.attributes["value"]
+
+
+def ids(response):
+    assert response.status_code == 200, response.text[:500]
+    return [
+        int(node.attributes["data-job-row"] or "0")
+        for node in LexborHTMLParser(response.text).css("[data-job-row]")
+    ]
+
+
+def test_search_filter_combinations_scope_and_url_state(site):
+    app, client = site
+    assert set(ids(client.get("/?workplace=remote"))) == {1, 2, 7, 8, 10}
+    assert set(ids(client.get("/?workplace=any"))) == {1, 2, 3, 7, 8, 9, 10}
+    assert ids(
+        client.get("/?q=Python&role=engineering&seniority=senior&source=greenhouse&days=7")
+    ) == [1]
+    assert ids(client.get("/?scope=worldwide")) == [2]
+    assert ids(client.get("/?source=lever&salary=1&currency=GBP")) == [2]
+    assert ids(client.get("/?min_salary=100000&currency=USD&sort=salary")) == [1]
+    assert client.get("/?sort=salary").status_code == 422
+    assert client.get("/?status=saved").status_code == 401
+    response = client.get("/?workplace=hybrid&role=data&seniority=unknown&sort=newest&country=ZW")
+    assert ids(response) == [3]
+    tree = LexborHTMLParser(response.text)
+    assert tree.css_first('option[value="hybrid"][selected]') is not None
+    assert tree.css_first('input[name="role"][value="data"][checked]') is not None
+    assert "UTC+2" in response.text and "Confirmed 97%" not in response.text
+
+
+def test_full_page_fragments_and_history_restore(site):
+    _, client = site
+    url = "/?workplace=remote&q=python&sort=relevance"
+    full = client.get(url)
+    fragment = client.get(url, headers={"HX-Request": "true"})
+    restored = client.get(url, headers={"HX-Request": "true", "HX-History-Restore-Request": "true"})
+    assert "<!doctype html>" in full.text and "<!doctype html>" in restored.text
+    assert "<!doctype" not in fragment.text and 'id="workspace"' in fragment.text
+    assert ids(full) == ids(fragment) == ids(restored)
+    selected = client.get(
+        url + "&selected=1", headers={"HX-Request": "true", "HX-Target": "detail-panel"}
+    )
+    assert selected.status_code == 200 and 'id="detail-panel"' in selected.text
+    assert 'id="workspace"' not in selected.text and "Senior Python Engineer" in selected.text
+    assert 'aria-current="true"' in client.get(url + "&selected=1").text
+    standalone = LexborHTMLParser(
+        client.get("/jobs/1?q=python&source=greenhouse&sort=relevance").text
+    )
+    search_input = standalone.css_first("#search")
+    assert search_input is not None and search_input.attributes["value"] == "python"
+    assert (
+        standalone.css_first('#search-hidden input[name="source"][value="greenhouse"]') is not None
+    )
+
+
+@pytest.mark.parametrize("term", ['"', "title:python OR *", "'; DROP TABLE jobs;--", "🛰️"])
+def test_search_input_cannot_become_fts_syntax_or_sql(site, term):
+    app, client = site
+    response = client.get("/", params={"q": term, "workplace": "any"})
+    assert response.status_code == 200
+    with app.state.engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(jobs)).scalar_one() == 10
+
+
+def test_fts_tracks_job_change_company_rename_ownership_delete_and_rebuild(site):
+    app, _ = site
+    index = app.state.catalog.index
+
+    def search(word):
+        return {
+            row["id"]
+            for row in index.search(SearchParams(q=word, workplace="any"), user_id=None)["rows"]
+        }
+
+    assert 1 in search("Python")
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.id == 1)
+            .values(title="UniqueRustRole", description_text=None, tags_json=None)
+        )
+        conn.execute(update(companies).where(companies.c.id == 1).values(name="RenamedCompany"))
+    assert 1 in search("UniqueRustRole") and 1 not in search("Python")
+    assert search("RenamedCompany") and not search("Acme")
+    with app.state.engine.begin() as conn:
+        conn.execute(update(jobs).where(jobs.c.id == 1).values(company_id=2))
+    assert 1 not in search("UniqueRustRole")
+    with app.state.engine.begin() as conn:
+        conn.execute(delete(jobs).where(jobs.c.id == 1))
+    reindex(app.state.engine)
+    reindex(app.state.engine)
+    assert 1 not in search("UniqueRustRole")
+
+
+@pytest.mark.parametrize("sort", ["newest", "relevance", "salary"])
+def test_keyset_pages_are_complete_without_duplicates_and_bound_to_query(site, sort):
+    app, client = site
+    now = datetime.now(UTC).isoformat()
+    with app.state.engine.begin() as conn:
+        for n in range(11, 91):
+            conn.execute(
+                insert(jobs).values(
+                    id=n,
+                    company_id=1,
+                    source="greenhouse",
+                    external_id=str(n),
+                    title=f"Python developer {n}",
+                    workplace_type="remote",
+                    first_seen_at=now,
+                    last_seen_at=now,
+                    content_hash=str(n),
+                    url="https://example.org",
+                    description_text="Python developer team",
+                    salary_max=100000,
+                    salary_currency="USD",
+                    salary_period="year",
+                )
+            )
+    query = SearchParams(q="developer", sort=sort, currency="USD" if sort == "salary" else "")
+    result = app.state.catalog.browse(query, user_id=None)
+    seen = [job.id for job in result.rows]
+    first_next = result.next_url
+    while result.next_url:
+        from starlette.datastructures import QueryParams
+
+        from remotefit.services.catalog import parse_search
+
+        result = app.state.catalog.browse(
+            parse_search(QueryParams(urlsplit(result.next_url).query)), user_id=None
+        )
+        seen.extend(job.id for job in result.rows)
+    assert len(seen) == len(set(seen)) == 80
+    assert client.get(first_next.replace("q=developer", "q=changed")).status_code == 422
+    assert client.get("/?cursor=forged").status_code == 422
+
+
+def test_personal_state_idor_notes_filters_and_applied_idempotence(site):
+    app, alice = site
+    a = sign_in(app, alice)
+    with TestClient(app, base_url=BASE) as bob:
+        b = sign_in(app, bob, "bob@example.org")
+        payload = {
+            "csrf_token": csrf(alice),
+            "status": "applied",
+            "note": "<script>private</script>",
+            "user_id": b.user.id,
+            "query_string": "workplace=remote&selected=1",
+        }
+        for _ in range(2):
+            assert alice.post("/jobs/1/state", data=payload, headers=ORIGIN).status_code == 200
+        with app.state.engine.connect() as conn:
+            assert (
+                conn.execute(
+                    select(func.count())
+                    .select_from(applications)
+                    .where(applications.c.user_id == a.user.id)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                conn.execute(
+                    select(func.count())
+                    .select_from(user_job_state)
+                    .where(user_job_state.c.user_id == b.user.id)
+                ).scalar_one()
+                == 0
+            )
+        detail = alice.get("/jobs/1")
+        assert "&lt;script&gt;private&lt;/script&gt;" in detail.text
+        assert "private" not in bob.get(f"/jobs/1?user_id={a.user.id}").text
+        assert ids(alice.get("/?status=applied")) == [1]
+        assert ids(bob.get("/?status=applied")) == []
+        payload.update(status="hidden")
+        alice.post("/jobs/1/state", data=payload, headers=ORIGIN)
+        assert 1 not in ids(alice.get("/?workplace=remote"))
+        assert 1 in ids(bob.get("/?workplace=remote"))
+        assert ids(alice.get("/?status=hidden")) == [1]
+        assert alice.get("/jobs/1").status_code == 200
+
+
+def test_state_requires_auth_csrf_and_live_unsuppressed_job(site):
+    app, client = site
+    assert client.post("/jobs/1/state", data={}, headers=ORIGIN).status_code == 403
+    sign_in(app, client)
+    assert client.post("/jobs/1/state", data={"status": "saved"}, headers=ORIGIN).status_code == 403
+    for id in (4, 5, 6, 1000):
+        assert client.get(f"/jobs/{id}").status_code == 404
+        response = client.post(
+            f"/jobs/{id}/state",
+            data={"status": "saved", "csrf_token": csrf(client)},
+            headers=ORIGIN,
+        )
+        assert response.status_code == 404
+    assert client.get("/?selected=4").status_code == 200
+    assert "Job no longer available" in client.get("/?selected=4").text
+
+
+def test_saved_searches_idor_canonical_urls_and_delete_csrf(site):
+    app, alice = site
+    a = sign_in(app, alice)
+    payload = {
+        "csrf_token": csrf(alice),
+        "name": "<script>Private search</script>",
+        "query_string": "q=python&workplace=remote&source=greenhouse&selected=1",
+        "user_id": "999",
+    }
+    response = alice.post("/searches", data=payload, headers=ORIGIN)
+    assert (
+        response.status_code == 200
+        and "&lt;script&gt;Private search&lt;/script&gt;" in response.text
+    )
+    search_id = app.state.catalog.searches(a.user.id)[0]["id"]
+    opened = alice.get(f"/searches/{search_id}", follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"].startswith("/?")
+    assert "selected" not in opened.headers["location"]
+    with TestClient(app, base_url=BASE) as bob:
+        sign_in(app, bob, "bob@example.org")
+        assert bob.get(f"/searches/{search_id}?user_id={a.user.id}").status_code == 404
+        assert "Private search" not in bob.get("/searches").text
+        assert (
+            bob.post(
+                f"/searches/{search_id}/delete", data={"csrf_token": csrf(bob)}, headers=ORIGIN
+            ).status_code
+            == 404
+        )
+    assert alice.post(f"/searches/{search_id}/delete", data={}, headers=ORIGIN).status_code == 403
+    assert (
+        alice.post(
+            f"/searches/{search_id}/delete", data={"csrf_token": csrf(alice)}, headers=ORIGIN
+        ).status_code
+        == 200
+    )
+    assert not app.state.catalog.searches(a.user.id)
+
+
+def test_escaped_descriptions_policy_and_single_safe_component(site):
+    app, client = site
+    safe, plain = sanitize(
+        "<p>Allowed content</p><script>evil()</script><img src=x onerror=evil()>"
+    )
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.id == 1)
+            .values(description_html_safe=safe, description_text=plain)
+        )
+    response = client.get("/jobs/1")
+    assert "Excerpt" in response.text and "evil()" not in response.text
+    app.state.catalog.policies["greenhouse"]["display_policy"] = "full"
+    assert "<p>Allowed content</p>" in client.get("/jobs/1").text
+    app.state.catalog.policies["greenhouse"]["display_policy"] = "link_only"
+    assert "Allowed content" not in client.get("/jobs/1").text
+    from pathlib import Path
+
+    templates = Path("src/remotefit/web/components")
+    assert sum(path.read_text().count("| safe") for path in templates.glob("*.jinja")) == 1
+
+
+def test_query_count_is_bounded_independent_of_row_count(site):
+    app, client = site
+    sign_in(app, client)
+    statements = []
+
+    def count(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(app.state.engine, "before_cursor_execute", count)
+    try:
+        assert client.get("/?workplace=remote").status_code == 200
+        many = len(statements)
+        statements.clear()
+        assert client.get("/?q=Senior&workplace=remote").status_code == 200
+        few = len(statements)
+    finally:
+        event.remove(app.state.engine, "before_cursor_execute", count)
+    assert many == few and many <= 12
+
+
+def test_no_inline_content_and_keyboard_file_size(site):
+    _, client = site
+    response = client.get("/?selected=1")
+    tree = LexborHTMLParser(response.text)
+    assert not tree.css("style,[style],[onclick],[onload]")
+    assert all(script.attributes.get("src") for script in tree.css("script"))
+    from pathlib import Path
+
+    assert len(Path("src/remotefit/web/static/js/keys.js").read_text().splitlines()) < 100
+
+
+def test_new_personal_routes_enforce_authentication_and_csrf(site):
+    app, client = site
+    token = csrf(client, "/signin")
+    assert client.get("/searches").status_code == 401
+    assert client.get("/searches/1").status_code == 401
+    for path in ("/searches", "/searches/1/delete", "/jobs/1/state"):
+        assert (
+            client.post(
+                path, data={"csrf_token": token, "status": "saved"}, headers=ORIGIN
+            ).status_code
+            == 401
+        )
+    sign_in(app, client)
+    assert client.post("/searches", data={"name": "mine"}, headers=ORIGIN).status_code == 403
+    assert (
+        client.post(
+            "/jobs/1/state",
+            data={"csrf_token": csrf(client), "status": "saved"},
+            headers={"Origin": "null"},
+        ).status_code
+        == 403
+    )
+    assert client.get("/jobs/1/state").status_code == 405
+
+
+def test_relevance_weights_prefer_title_to_description(site):
+    app, _ = site
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.id == 1)
+            .values(title="Distinctivekeyword Engineer", description_text="Generic work.")
+        )
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.id == 2)
+            .values(title="Generic Work", description_text="Distinctivekeyword work.")
+        )
+    result = app.state.catalog.browse(
+        SearchParams(q="Distinctivekeyword", sort="relevance"), user_id=None
+    )
+    assert [row.id for row in result.rows] == [1, 2]
+
+
+def test_bad_return_cursor_cannot_mutate_state(site):
+    app, client = site
+    auth = sign_in(app, client)
+    response = client.post(
+        "/jobs/1/state",
+        data={
+            "csrf_token": csrf(client),
+            "status": "saved",
+            "query_string": "workplace=remote&cursor=forged",
+        },
+        headers=ORIGIN,
+    )
+    assert response.status_code == 422
+    with app.state.engine.connect() as conn:
+        assert (
+            conn.execute(
+                select(func.count())
+                .select_from(user_job_state)
+                .where(user_job_state.c.user_id == auth.user.id)
+            ).scalar_one()
+            == 0
+        )
+
+
+def test_country_picker_preserves_search_and_signed_in_setup_uses_profile(site):
+    app, client = site
+    response = client.post(
+        "/country",
+        data={
+            "csrf_token": csrf(client, "/signin"),
+            "country": "ZW",
+            "query_string": "q=Python&source=greenhouse&workplace=any&sort=relevance",
+        },
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200 and "source=greenhouse" in str(response.url)
+    assert "q=Python" in str(response.url) and "country=ZW" in str(response.url)
+    sign_in(app, client)
+    assert "Add your country in your profile" in client.get("/?workplace=remote").text
+    assert 'id="country-picker"' not in client.get("/?workplace=remote").text

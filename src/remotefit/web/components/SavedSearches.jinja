@@ -1,0 +1,7 @@
+{#def viewer, countries, searches #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Saved searches">
+<section class="page-column"><p class="eyebrow">Your workspace</p><h1>Saved searches</h1>
+  {% if searches %}<ul class="saved-search-list">{% for search in searches %}<li><a href="/searches/{{ search.id }}">{{ search.name }}</a><form method="post" action="/searches/{{ search.id }}/delete"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><button class="text-button" aria-label="Delete saved search {{ search.name }}">Delete</button></form></li>{% endfor %}</ul>{% else %}<p>No saved searches yet. Use “Keep this search” beside the results to save your filters.</p>{% endif %}
+  <a href="/">Browse jobs</a>
+</section>
+</BaseLayout>

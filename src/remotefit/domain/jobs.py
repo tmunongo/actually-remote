@@ -26,6 +26,8 @@ class JobRecord(BaseModel):
     url: str
     apply_url: str
     title: str = Field(min_length=1)
+    role_family: str
+    seniority: str
     department: str | None = None
     location_raw: str | None = None
     workplace_type: Literal["remote", "hybrid", "onsite", "unknown"] = "unknown"

@@ -1,0 +1,14 @@
+{#def viewer, job, query #}
+<li class="job-row" data-job-row="{{ job.id }}" data-apply-url="{{ job.apply_url }}">
+  <div class="job-main">
+    <h2><a class="job-link" href="{{ job.detail_url }}" hx-get="{{ job.select_url }}" hx-target="#detail-panel" hx-swap="outerHTML" hx-push-url="true"{% if job.id == query.selected %} aria-current="true"{% endif %}>{{ job.title }}</a></h2>
+    <p class="company-name">{{ job.company }} <span class="scope-stamp">· <span aria-hidden="true">□</span> {{ job.scope }}</span></p>
+  </div>
+  <div class="job-location">{{ job.location }}<span class="help">{{ job.workplace | capitalize }}</span></div>
+  <div class="job-numbers"><span class="salary-line">{{ job.salary }}</span><time{% if job.date %} datetime="{{ job.date }}"{% endif %}>{{ job.age }}</time>{% if job.status %}<span class="personal-mark"> · {{ job.status | capitalize }}</span>{% endif %}
+    {% if viewer.signed_in %}<form class="row-actions" hidden action="{{ job.state_url }}" method="post" hx-post="{{ job.state_url }}" hx-target="#workspace" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><input type="hidden" name="query_string" value="{{ query.pairs() | urlencode }}">
+      {% for status,label,key in [('saved','Save','s'),('applied','Mark applied','a'),('hidden','Hide','h')] %}<button name="status" value="{{ status }}" data-state="{{ status }}" aria-label="{{ label }} {{ job.title }}"{% if job.status == status %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ key | upper }}</button>{% endfor %}
+    </form>{% endif %}
+  </div>
+</li>

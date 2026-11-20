@@ -101,5 +101,17 @@ def purge_expired() -> None:
         engine.dispose()
 
 
+@app.command("reindex")
+def reindex() -> None:
+    """Rebuild search and backfill missing title-based navigation hints, without fetching."""
+    from remotefit.store.maintenance import reindex as rebuild
+
+    engine = build_engine(Settings().database_url)
+    try:
+        typer.echo(f"Indexed {rebuild(engine)} jobs.")
+    finally:
+        engine.dispose()
+
+
 if __name__ == "__main__":
     app()

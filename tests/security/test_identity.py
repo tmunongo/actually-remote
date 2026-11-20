@@ -401,7 +401,7 @@ def test_headers_on_every_route_class(site, path):
     response = client.get(path)
     for name, value in HEADERS.items():
         if name == "Referrer-Policy" and path.startswith("/signin"):
-            assert response.headers[name] == "no-referrer"
+            assert response.headers[name] == "strict-origin"
         else:
             assert response.headers[name] == value
 

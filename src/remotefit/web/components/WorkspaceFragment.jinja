@@ -1,0 +1,5 @@
+{#def viewer, countries, browse #}
+<Workspace viewer={{ viewer }} countries={{ countries }} browse={{ browse }} />
+<div id="search-hidden" hx-swap-oob="outerHTML">
+  {% for name, value in browse.search_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+</div>

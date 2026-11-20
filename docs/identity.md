@@ -36,7 +36,7 @@ not use it in production; production startup rejects it and dev autologin.
 
 | Route | Access and behavior |
 | --- | --- |
-| `GET /` | Anonymous country picker and profile entry point |
+| `GET /` | Job ledger with anonymous country setup (P3) |
 | `GET/POST /signin` | Same response for existing/new/invalid/rate-limited addresses; email magic link |
 | `GET /signin/confirm?token=...` | Read-only confirmation; scanners cannot consume the token |
 | `POST /signin/confirm` | CSRF/origin check, rate limit, atomic single-use redemption, rotated session |
@@ -54,7 +54,7 @@ not use it in production; production startup rejects it and dev autologin.
 signed-in viewer uses the saved profile. The resulting `Audience` contains no
 user identity; timezone offsets account for DST on the evaluation date. The
 profile's live summary is an enhancement; saving works without JavaScript.
-No browse/search or eligibility calculation is implied by the P2 home shell.
+P3 replaces the P2 home shell with browsing; eligibility calculation remains P4.
 
 ## Operational commands
 
@@ -100,7 +100,7 @@ belong to P3.
 
 CSP, HSTS, nosniff, permissions/referrer policies and noindex headers cover HTML,
 JSON, redirects, errors and static assets. Account pages use no-store; magic-link
-pages use no-referrer. Uvicorn request-line logs are disabled because query
+pages use strict-origin (origin only, never the token query). Uvicorn request-line logs are disabled because query
 strings contain tokens. Application failures emit only a categorical error type,
 never exception text, parameters, email addresses or raw IPs. Reverse-proxy logs
 must also omit/redact query strings when the P5 proxy is configured.

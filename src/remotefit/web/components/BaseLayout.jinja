@@ -4,16 +4,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"includeIndicatorStyles":false,"historyCacheSize":0}'>
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"includeIndicatorStyles":false,"historyCacheSize":0,"historyRestoreAsHxRequest":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
   <title>{{ title }} · Actually Remote</title>
   {{ catalog.render_assets() }}
+  <script src="/static/js/keys.js" defer></script>
   <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
 </head>
 <body hx-headers='{"X-CSRF-Token":"{{ viewer.csrf_token }}"}'>
   <a class="skip" href="#main">Skip to content</a>
   <TopBar viewer={{ viewer }} />
   <main id="main" tabindex="-1">{{ content }}</main>
+  <dialog id="shortcut-help" aria-labelledby="shortcut-heading"><h2 id="shortcut-heading">Keyboard shortcuts</h2><ShortcutList /><form method="dialog"><button>Close shortcuts</button></form></dialog>
   <footer>Actually Remote <span>Evidence before effort.</span></footer>
 </body>
 </html>

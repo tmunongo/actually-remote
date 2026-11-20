@@ -14,12 +14,15 @@ from remotefit.auth.mailer import Mailer, configured_mailer
 from remotefit.auth.rate_limit import MemoryRateLimiter
 from remotefit.auth.repository import AuthStore
 from remotefit.auth.security import SecurityMiddleware, check_csrf
+from remotefit.services.catalog import CatalogService
 from remotefit.services.profiles import ProfileService
 from remotefit.settings import Settings
 from remotefit.store.database import build_engine
 from remotefit.store.personal import PersonalStore
+from remotefit.store.search import SQLiteSearchIndex
 from remotefit.web.assets import ComponentAssets
 from remotefit.web.render import Renderer
+from remotefit.web.routes.browse import router as browse_router
 from remotefit.web.routes.identity import router
 
 
@@ -61,6 +64,11 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
         settings.base_url,
     )
     app.state.renderer = Renderer()
+    app.state.catalog = CatalogService(
+        SQLiteSearchIndex(app.state.engine),
+        PersonalStore(app.state.engine),
+        settings.secret_key.get_secret_value(),
+    )
     # Uvicorn request-line logs include magic-link query tokens. Disable them
     # even when the app is launched outside the provided no-access-log CLI.
     logger = logging.getLogger("uvicorn.access")
@@ -74,6 +82,7 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.add_middleware(SecurityMiddleware)
     app.include_router(router)
+    app.include_router(browse_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     app.mount(
         "/components",

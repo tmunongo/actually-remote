@@ -93,7 +93,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             response.headers[name] = value
         response.headers["Cache-Control"] = "private, no-store"
         if request.url.path.startswith("/signin"):
-            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Referrer-Policy"] = "strict-origin"
         return response
 
     async def handle_request(self, request, call_next):

@@ -316,3 +316,6 @@ Index(
 Index("ix_job_scope_country_country", metadata.tables["job_scope_country"].c.country)
 Index("ix_sessions_user_id", sessions.c.user_id)
 Index("ix_sessions_expires_at", sessions.c.expires_at)
+
+Index("ix_jobs_browse", jobs.c.workplace_type, jobs.c.closed_at, jobs.c.suppressed_at, jobs.c.id)
+Index("ix_applications_user_job", applications.c.user_id, applications.c.job_id)

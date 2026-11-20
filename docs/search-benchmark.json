@@ -1,0 +1,53 @@
+{
+  "at": "2026-11-20T13:25:10.859151+00:00",
+  "python": "3.15.2",
+  "sqlite": "3.53.1",
+  "architecture": "arm64",
+  "jobs": 10000,
+  "method": "Full repository search: page, count, five disjunctive facet groups; 20 warm samples/workload",
+  "results": {
+    "remote_newest": {
+      "first_ms": 26.6,
+      "median_ms": 24.22,
+      "p95_ms": 26.95,
+      "matches": 8572
+    },
+    "text_relevance": {
+      "first_ms": 17.58,
+      "median_ms": 14.7,
+      "p95_ms": 16.27,
+      "matches": 1715
+    },
+    "combined_filters": {
+      "first_ms": 21.18,
+      "median_ms": 19.17,
+      "p95_ms": 19.77,
+      "matches": 286
+    },
+    "annual_salary": {
+      "first_ms": 33.75,
+      "median_ms": 29.78,
+      "p95_ms": 31.88,
+      "matches": 4286
+    },
+    "scope_text": {
+      "first_ms": 37.89,
+      "median_ms": 36.52,
+      "p95_ms": 44.92,
+      "matches": 8572
+    }
+  },
+  "request_method": "In-process ASGI TestClient roundtrip, including auth, SQL, facets, view models and HTML; excludes network/TLS",
+  "request_results": {
+    "anonymous": {
+      "first_ms": 42.38,
+      "median_ms": 18.44,
+      "p95_ms": 19.65
+    },
+    "signed_in": {
+      "first_ms": 25.37,
+      "median_ms": 21.78,
+      "p95_ms": 22.82
+    }
+  }
+}

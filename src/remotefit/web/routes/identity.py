@@ -2,11 +2,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import ValidationError
+from starlette.datastructures import QueryParams
 from starlette.responses import JSONResponse, RedirectResponse
 
 from remotefit.auth.login import GENERIC_RESPONSE
 from remotefit.auth.models import User
 from remotefit.auth.security import COOKIE, client_ip
+from remotefit.services.catalog import parse_search
 from remotefit.services.profiles import COUNTRIES, TIMEZONES, ProfileInput, form_values, summary
 from remotefit.web.deps import require_admin, require_user
 
@@ -14,11 +16,6 @@ CurrentUser = Annotated[User, Depends(require_user)]
 Administrator = Annotated[User, Depends(require_admin)]
 
 router = APIRouter()
-
-
-@router.get("/")
-def home(request: Request):
-    return request.app.state.renderer.response(request, "Home")
 
 
 @router.get("/signin")
@@ -156,7 +153,11 @@ async def country(request: Request):
     value = str(form.get("country", "")).upper()
     if value not in COUNTRIES:
         raise HTTPException(422, "Choose a valid country")
-    response = RedirectResponse("/", status_code=303)
+    try:
+        query = parse_search(QueryParams(str(form.get("query_string", ""))))
+    except ValueError, ValidationError:
+        raise HTTPException(422, "Invalid search context") from None
+    response = RedirectResponse(query.url(country=value, cursor="", selected=None), status_code=303)
     response.set_cookie(
         "country", value, max_age=365 * 86400, samesite="lax", secure=True, httponly=True, path="/"
     )

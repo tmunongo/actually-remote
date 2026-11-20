@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from remotefit.domain.jobs import Board, JobRecord, RawJob
+from remotefit.domain.roles import classify_title
 from remotefit.ingest.sanitize import public_link, sanitize
 
 
@@ -55,6 +56,7 @@ def normalized(
     raw: RawJob, *, title: str, url: str, markup: str, apply_url: str | None = None, **fields: Any
 ) -> JobRecord:
     safe, plain = sanitize(markup)
+    role, seniority = classify_title(title)
     payload_hash = hashlib.sha256(
         json.dumps(raw.payload, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
@@ -62,6 +64,8 @@ def normalized(
         source=raw.board.ats,
         external_id=f"{raw.board.token}:{raw.payload['id']}",
         title=title.strip(),
+        role_family=role,
+        seniority=seniority,
         url=public_link(url),
         apply_url=public_link(apply_url or url),
         description_html_safe=safe,

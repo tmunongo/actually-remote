@@ -1,12 +1,13 @@
-{#def viewer, countries #}
+{#def viewer, countries, compact=False, query_string="" #}
 <form id="country-picker" method="post" action="/country">
   <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
-  <label for="country">Pick your country</label>
+  <input type="hidden" name="query_string" value="{{ query_string }}">
+  <label for="country"{% if compact %} class="sr-only"{% endif %}>Pick your country</label>
   <div class="inline-controls">
     <select id="country" name="country" required>
       <option value="">Choose a country</option>
       {% for code, name in countries %}<option value="{{ code }}"{% if code == viewer.country %} selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
-    <button>Use this country</button>
+    <button>Set country</button>
   </div>
 </form>

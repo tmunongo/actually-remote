@@ -1,0 +1,45 @@
+{#def viewer, countries, browse #}
+<section id="workspace" class="workspace" aria-label="Job search workspace">
+  <aside class="filter-rail" aria-label="Search filters">
+    <details class="filter-sheet" open>
+      <summary>Filter jobs</summary>
+      <FilterRail viewer={{ viewer }} browse={{ browse }} />
+    </details>
+    {% if viewer.signed_in %}
+    <details class="saved-section"><summary>Saved searches</summary><h2>Keep this search</h2>
+      <form method="post" action="/searches">
+        <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+        <input type="hidden" name="query_string" value="{{ browse.query_string }}">
+        <label for="search-name">Search name</label><input id="search-name" name="name" maxlength="80" required>
+        <button class="secondary">Save search</button>
+      </form>
+      <a href="/searches">Manage saved searches</a>
+      {% if browse.searches %}<ul class="saved-links">{% for search in browse.searches[:5] %}<li><a href="/searches/{{ search.id }}">{{ search.name }}</a></li>{% endfor %}</ul>{% endif %}
+    </details>
+    {% endif %}
+    <p><a href="/shortcuts" data-shortcuts-open>Keyboard shortcuts</a></p>
+  </aside>
+  <section class="results" aria-label="Search results">
+    {% if not viewer.country %}
+    <div class="country-banner">{% if viewer.signed_in %}<p><a href="/profile">Add your country in your profile</a> to personalize your working context.</p>{% else %}<p>Pick your country to see which roles are open to you.</p><CountryPicker viewer={{ viewer }} countries={{ countries }} compact={{ True }} query_string={{ browse.query_string }} />{% endif %}</div>
+    {% endif %}
+    <header class="results-header">
+      <div><p class="eyebrow">Employer boards · live listings</p><h1>Remote work ledger</h1></div>
+      <p class="result-count" role="status" aria-live="polite">{{ "{:,}".format(browse.total) }} open jobs</p>
+    </header>
+    {% if browse.chips %}<ul class="filter-chips" aria-label="Active filters">{% for chip in browse.chips %}<li><a href="{{ chip.url }}" hx-get="{{ chip.url }}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">{{ chip.label }} <span aria-hidden="true">×</span><span class="sr-only"> — remove filter</span></a></li>{% endfor %}</ul>{% endif %}
+    {% if browse.rows %}
+    <div class="ledger-head" aria-hidden="true"><span>Location scope / role</span><span>Location as posted</span><span>Salary / age / state</span></div>
+    <ol class="job-ledger" aria-label="Open jobs">
+      {% for job in browse.rows %}<JobRow viewer={{ viewer }} job={{ job }} query={{ browse.query }} />{% endfor %}
+    </ol>
+    <nav class="pagination" aria-label="Results pages">
+      {% if browse.query.cursor %}<a href="{{ browse.first_url }}" hx-get="{{ browse.first_url }}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">First page</a>{% endif %}
+      {% if browse.next_url %}<a href="{{ browse.next_url }}" hx-get="{{ browse.next_url }}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">Next {{ 25 }} jobs →</a>{% else %}<span class="help">End of these results</span>{% endif %}
+    </nav>
+    {% else %}
+    <section class="empty-state"><h2>No jobs match these filters</h2><p>Try fewer terms, remove a filter, or include jobs whose workplace is unspecified.</p><a href="{{ browse.reset_url }}">Reset to remote jobs</a></section>
+    {% endif %}
+  </section>
+  <JobDetail viewer={{ viewer }} job={{ browse.detail }} query={{ browse.query }} standalone={{ False }} missing={{ browse.detail_missing }} />
+</section>

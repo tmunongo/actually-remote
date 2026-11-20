@@ -1,0 +1,24 @@
+{#def viewer, job, query, standalone=False, missing=False #}
+<section id="detail-panel" class="detail-panel" aria-label="Selected job" tabindex="-1">
+  {% if job %}
+    <p class="eyebrow">{{ job.company }}</p>
+    <h2>{{ job.title }}</h2><p>{{ job.location }} · {{ job.workplace | capitalize }}</p>
+    <p class="detail-salary">{{ job.salary }}</p>
+    {% if job.apply_url %}<p><a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">Apply on employer’s site <span class="sr-only">(opens a new tab)</span> ↗</a></p>{% endif %}
+    <section class="detail-scope"><h3>Location scope</h3><p class="scope-stamp"><span aria-hidden="true">□</span> {{ job.scope }}</p><p class="help">{% if job.scope_kind == 'unknown' %}Location eligibility has not been assessed. Check the employer’s requirements before applying.{% else %}This is the posting’s scope, not a guarantee that you can be hired.{% endif %}</p></section>
+    {% if viewer.signed_in %}
+    <form class="detail-state" method="post" action="{{ job.state_url }}" hx-post="{{ job.state_url }}" hx-target="{{ '#detail-panel' if standalone else '#workspace' }}" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><input type="hidden" name="query_string" value="{{ query.pairs() | urlencode }}"><input type="hidden" name="view" value="{{ 'detail' if standalone else 'browse' }}">
+      <h3>Your progress</h3><p class="help">{{ job.status | capitalize if job.status else 'No state yet' }}</p>
+      <div class="state-buttons">{% for status,label in [('saved','Save'),('applied','Applied'),('hidden','Hide')] %}<button class="secondary" name="status" value="{{ status }}" aria-pressed="{{ 'true' if job.status == status else 'false' }}">{{ label }}</button>{% endfor %}</div>
+      <label for="job-note">Private note</label><textarea id="job-note" name="note" maxlength="4000" rows="4">{{ job.note }}</textarea>
+      <button class="secondary" name="status" value="{{ job.status or 'saved' }}">Save note</button>
+      {% if job.status %}<button class="text-button" name="status" value="">Clear state and note</button>{% endif %}
+    </form>
+    {% else %}<p><a href="/signin">Sign in to save or track this job</a></p>{% endif %}
+    <JobDescription job={{ job }} />
+    <section class="company-summary"><h3>Company</h3><p>{{ job.company }}</p>{% if job.website %}<a href="{{ job.website }}" target="_blank" rel="noopener noreferrer">Company website <span class="sr-only">(opens a new tab)</span></a>{% endif %}</section>
+    <p class="help">Last verified <time datetime="{{ job.verified }}">{{ job.verified_label }}</time></p>
+    {% if not standalone %}<a href="{{ job.detail_url }}">Open full job page</a>{% endif %}
+  {% else %}<div class="detail-placeholder"><p class="eyebrow">Read before applying</p><h2>{{ 'Job no longer available' if missing else 'Choose a role' }}</h2><p>{{ 'The listing may have closed or been removed. Select another current job.' if missing else 'Select a job to read its requirements, location scope and original employer posting.' }}</p></div>{% endif %}
+</section>

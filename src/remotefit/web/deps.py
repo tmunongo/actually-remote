@@ -1,8 +1,7 @@
 from fastapi import HTTPException, Request
 
 from remotefit.auth.models import Anonymous, User
-from remotefit.domain.audience import Audience
-from remotefit.services.profiles import COUNTRIES, audience
+from remotefit.services.profiles import COUNTRIES, Audience, audience
 
 
 def get_current_user(request: Request) -> User | Anonymous:

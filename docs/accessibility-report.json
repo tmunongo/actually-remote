@@ -1,0 +1,40 @@
+{
+  "audit": "P3 accessibility",
+  "date": "2026-11-20",
+  "mode": "desktop; isolated authenticated Chrome profile; storage retained",
+  "pages": {
+    "list": {
+      "url": "http://localhost:8001/?workplace=remote&sort=newest",
+      "score": 100,
+      "lighthouse": "13.6.0",
+      "fetched_at": "2026-11-20T13:27:35.279Z",
+      "failed_audits": [],
+      "runtime_error": null
+    },
+    "detail": {
+      "url": "http://localhost:8001/jobs/3431",
+      "score": 100,
+      "lighthouse": "13.6.0",
+      "fetched_at": "2026-11-20T13:27:45.135Z",
+      "failed_audits": [],
+      "runtime_error": null
+    },
+    "signin": {
+      "url": "http://localhost:8001/signin",
+      "score": 100,
+      "lighthouse": "13.6.0",
+      "fetched_at": "2026-11-20T13:27:54.791Z",
+      "failed_audits": [],
+      "runtime_error": null
+    },
+    "profile": {
+      "url": "http://localhost:8001/profile",
+      "score": 100,
+      "lighthouse": "13.6.0",
+      "fetched_at": "2026-11-20T13:28:04.528Z",
+      "failed_audits": [],
+      "runtime_error": null
+    }
+  },
+  "chrome": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+}

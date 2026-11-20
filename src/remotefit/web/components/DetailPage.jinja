@@ -1,0 +1,5 @@
+{#def viewer, countries, job, query, standalone=True #}
+{#css /components/Workspace.css #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title={{ job.title }}>
+  <div class="standalone-detail"><p><a href="{{ query.url(selected=None) }}">← Back to results</a></p><h1 class="sr-only">{{ job.title }} at {{ job.company }}</h1><JobDetail viewer={{ viewer }} job={{ job }} query={{ query }} standalone={{ True }} /></div>
+</BaseLayout>

@@ -26,10 +26,16 @@ class Renderer:
 
     def response(self, request: Request, component: str, *, status_code: int = 200, **values):
         auth = request.state.auth
+        search = values["browse"].query if "browse" in values else values.get("query")
         audience = get_audience(request)
         viewer = ViewerView(
             signed_in=auth is not None,
+            enhanced_search="browse" in values,
             country=audience.resident_country if audience else None,
+            search_query=search.q if search else "",
+            search_fields=search.pairs(exclude=frozenset({"q", "cursor", "selected"}))
+            if search
+            else [],
             email=auth.user.email if auth else "",
             is_admin=auth.user.is_admin if auth else False,
             csrf_token=csrf_value(request),

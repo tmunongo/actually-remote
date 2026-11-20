@@ -174,3 +174,72 @@ reports and search will use the same interface in their phases. P2 runs one
 worker. Multiple-worker deployment must introduce a shared limiter in P5 so the
 limits do not multiply by worker count. Forwarded client IPs are trusted only
 from configured proxy IPs and parsed from the trusted end of the chain.
+
+## 0016 — Contentless FTS lifecycle and literal-word search
+
+Keep the planned contentless FTS5 table behind SearchIndex. Migration 0004
+backfills it and maintains exact-old-value deletes/inserts for job changes,
+company renames and company ownership changes. Weight physical columns as
+10/5/1/2 (title/company/description/tags). Quote Unicode words and combine them
+with AND instead of exposing expert FTS operators; malformed punctuation cannot
+become query syntax or SQL. Keyset cursors are signed and bound to normalized
+filters and viewer identity, with deterministic ID tie-breaks. A changing live
+corpus can still change relevance ranks between requests; refresh starts a new
+view rather than claiming a cross-request database snapshot.
+
+## 0017 — Honest salary and title hints for navigation
+
+Salary minimum/sort require an explicit currency and known annual period; ranges
+qualify if their upper bound can reach the minimum. Do not compare different
+currencies or hourly/annual amounts. Missing posted dates use first-seen dates
+and are labelled Seen. Add pure title-based role/seniority hints for filter
+navigation and backfill only missing hints via reindex; they are not eligibility
+signals or authoritative seniority claims. Optional saved profile pre-filters
+seed a fresh entry, after which the explicit URL controls search state.
+
+## 0018 — Scope-only UI and early display-policy enforcement
+
+P3 shows stored scope text, defaulting to Unspecified, without invented viewer
+labels/probabilities or silently applying the P4 default label. Enforce the
+audited source display policy in the first public description component now,
+ahead of P5. Unknown policies are link-only; default ATS text is an attributed
+escaped excerpt. The sole safe bypass is JobDescription's full-policy branch
+for description_html_safe. Original/apply/company URLs are scheme/credential
+validated and use safe new-tab attributes.
+
+## 0019 — URL-driven HTMX with native fallbacks
+
+Full documents and fragments share routes; history-restore requests always get
+a full document even if HX-Request is present. Keep the search field outside
+result swaps and update its preserved filter fields out of band. Desktop detail
+links have ordinary full-page hrefs and separate HTMX pane URLs; mobile/no-JS
+uses the full route. Country changes preserve filters and reset the cursor;
+signed-in setup edits the actual profile rather than an ignored anonymous cookie.
+
+Use one external keyboard file under 100 lines. Row forms are hidden keyboard
+action targets, while pointer controls live in detail, keeping desktop rows at
+a 56px minimum. Activate the real button so HTMX receives its clicked status;
+missing status is rejected rather than implicitly clearing a note/state. Keep
+the shortcut dialog outside the swap region so rapid triage cannot replace it.
+
+## 0020 — Preserve token privacy without opaque browser origins
+
+Real Chromium testing showed P2's no-referrer policy made native sign-in POSTs
+send Origin: null. Use strict-origin on sign-in pages instead, superseding ADR
+0014's no-referrer choice. Referrers contain origin only (never the token query),
+and same-origin POST checks remain strict; null/foreign origins are still denied.
+The browser regression harness exercises actual native confirmation, since
+hand-built Origin headers cannot test this browser behavior.
+
+## 0021 — Reproducible development verification and local review
+
+Add Playwright only to development dependencies and a temporary synthetic
+DB/server browser harness. It ignores real .env/mail credentials, uses no SMTP,
+and covers pagination/reload, history, keyboard submission and no-JS notes/searches.
+Lighthouse is a pinned temporary development CLI, not an application build
+step. There is still no frontend framework, package.json, bundler or runtime CDN.
+Benchmarks include complete query/facet work and in-process rendered request
+roundtrips on 10k jobs; network/TLS and concurrent load are explicitly excluded.
+Keep the design review checklist in docs/p3-report.md with the milestone commit
+because this repository has no remote PR configured; do not publish a PR merely
+to manufacture that review artifact.

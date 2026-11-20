@@ -28,18 +28,20 @@ Sign-in and profile pages are available locally; `/healthz` remains the health e
 **P0 complete.** `uv sync`, `uv run remotefit --help`, and `just check` pass.
 **P1 complete.** Greenhouse, Lever and Ashby ingestion is implemented; the live
 acceptance run stored 4,779 jobs from 51 companies, with zero duplicate groups.
-The suite includes lint, formatting, Pyright and 111 tests. See the
+The suite includes lint, formatting, Pyright and 131 tests. See the
 [ingestion report](docs/ingestion-report.md) for freshness, source failures and
 limits. **P2 complete:** magic links, Mailtrap-compatible SMTP, secure sessions,
 profiles/Audience, country selection, export/deletion and admin/cleanup commands.
-Browse UI and eligibility remain P3/P4.
+**P3 complete:** URL-driven search, filters, detail pane, triage, notes and saved
+searches. Search and accessibility evidence is in [P3 acceptance](docs/p3-report.md).
+Eligibility inference remains P4.
 See [implementation status](docs/implementation.md) and [decisions](docs/decisions.md).
 Do not deploy this scaffold as the public product.
 
 Dependencies are added as phases need them. Use `uv add` and commit `uv.lock`
 when dependencies change. Never use pip or
 requirements.txt. Commands for later phases will be registered when implemented.
-Public job browsing is not implemented yet.
+The browse UI is available at `/`; the scope column does not yet show personalized eligibility.
 
 ## Ingestion
 
@@ -62,3 +64,17 @@ Then run `uv run remotefit serve` and open `http://localhost:8000/signin`.
 Mailtrap Sandbox captures the sign-in message in its inbox. If no `.env` is
 configured, the development console mailer prints the link locally. See
 [identity and security](docs/identity.md) for provider setup, limits and checks.
+
+## Browse and search
+
+```sh
+uv run remotefit db-upgrade
+uv run remotefit reindex
+uv run remotefit serve
+```
+
+Open `http://localhost:8000/`. Use the profile to set optional default filters;
+all active search state is in the URL. Detail offers Save/Applied/Hide and private
+notes after sign-in. `/searches` manages saved searches. Press `?` for shortcuts.
+Additional checks: `just browser-check` (local Chrome/Playwright) and
+`just benchmark` (isolated 10k-job search fixture).

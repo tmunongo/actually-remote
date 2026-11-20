@@ -1,0 +1,3 @@
+<dl class="shortcut-list">
+  {% for key,action in [('/','Focus search'),('j / k','Move through jobs'),('Enter','Open the selected job'),('o','Open the employer apply page'),('s','Save selected job'),('a','Mark selected job applied'),('h','Hide selected job'),('?','Show shortcut help')] %}<dt><kbd>{{ key }}</kbd></dt><dd>{{ action }}</dd>{% endfor %}
+</dl><p>Job state shortcuts require sign-in. Shortcuts stay inactive while you type in a field.</p>
