@@ -8,7 +8,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="",
+        extra="ignore",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        hide_input_in_errors=True,
+    )
 
     environment: Literal["dev", "prod"] = Field(default="dev", alias="REMOTEFIT_ENV")
     secret_key: SecretStr = Field(default=SecretStr("dev-only-change-me"), alias="SECRET_KEY")
@@ -19,6 +25,7 @@ class Settings(BaseSettings):
     mailer_backend: Literal["console", "smtp"] = Field(default="console", alias="MAILER_BACKEND")
     smtp_host: str | None = Field(default=None, alias="SMTP_HOST")
     smtp_port: int = Field(default=587, alias="SMTP_PORT", ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl"] = Field(default="starttls", alias="SMTP_SECURITY")
     smtp_username: str | None = Field(default=None, alias="SMTP_USERNAME")
     smtp_password: SecretStr | None = Field(default=None, alias="SMTP_PASSWORD")
     mail_from: str | None = Field(default=None, alias="MAIL_FROM")
@@ -27,6 +34,8 @@ class Settings(BaseSettings):
     def validate_deployment(self) -> Self:
         if not self.database_url.startswith("sqlite:///"):
             raise ValueError("This release supports SQLite only")
+        if self.mailer_backend == "smtp" and (not self.smtp_host or not self.mail_from):
+            raise ValueError("SMTP requires SMTP_HOST and MAIL_FROM")
         if self.environment == "prod":
             secret = self.secret_key.get_secret_value()
             if len(secret) < 32 or secret.lower().startswith(("dev", "change", "default")):

@@ -75,5 +75,31 @@ def reparse(source: str) -> None:
         engine.dispose()
 
 
+@app.command("create-admin")
+def create_admin(email: str) -> None:
+    """Grant administrator access. Email ownership still requires magic-link sign-in."""
+    from remotefit.auth.repository import AuthStore
+
+    engine = build_engine(Settings().database_url)
+    try:
+        AuthStore(engine).create_admin(email)
+        typer.echo("Administrator access configured.")
+    finally:
+        engine.dispose()
+
+
+@app.command("purge-expired")
+def purge_expired() -> None:
+    """Remove expired sessions and expired/used login tokens."""
+    from remotefit.auth.repository import AuthStore
+
+    engine = build_engine(Settings().database_url)
+    try:
+        AuthStore(engine).purge_expired()
+        typer.echo("Expired credentials purged.")
+    finally:
+        engine.dispose()
+
+
 if __name__ == "__main__":
     app()

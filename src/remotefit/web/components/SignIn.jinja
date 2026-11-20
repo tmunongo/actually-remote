@@ -1,0 +1,14 @@
+{#def viewer, countries, message #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Sign in">
+  <section class="page-column narrow">
+    <p class="eyebrow">Your account</p><h1>Sign in</h1>
+    <p>We’ll email you a link. No password to remember. The link expires in 15 minutes.</p>
+    {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+    <form method="post" action="/signin">
+      <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+      <label for="email">Email address</label>
+      <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <button>Send sign-in link</button>
+    </form>
+  </section>
+</BaseLayout>

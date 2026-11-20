@@ -125,5 +125,6 @@ remain CSRF-protected POSTs; keyboard support never bypasses authorization.
   and detail, with Lighthouse accessibility >=95 on all four route classes.
 
 This is the implementation contract, not a claim that unbuilt screens have
-passed accessibility or visual review. P2 authentication/provider choices are
-pending the human's section-13 response.
+passed accessibility or visual review. The human chose magic links and Mailtrap via `.env`. P2 screens, live summary,
+local assets and no-JS form fallbacks are now implemented; see identity.md for
+actual verification and the remaining P3 Lighthouse gate.

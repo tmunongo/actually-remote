@@ -9,7 +9,7 @@ small vanilla JS file. Personal settings belong only in database profiles.
 | --- | --- | --- |
 | P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Complete: installed CLI and all checks pass |
 | P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Complete: 4,779 jobs / 51 companies, 64 tests; see ingestion-report.md |
-| P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Design recorded; awaiting P2 sign-in/provider choices |
+| P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Complete: magic links/Mailtrap, 111 tests, browser-verified profile flow |
 | P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Not started |
 | P4 | Scope/evidence/projections, Python/SQL parity, 150 true-scope gold jobs, Confirmed precision >=90%, reliability report | Not started |
 | P5 | Public readiness: deployment, encrypted backup/restore drill, policy pages, source policy enforcement, admin, safe import, load/security checks | Not started |
@@ -24,7 +24,7 @@ implied by a scaffold commit.
 
 - P0: name is Actually Remote; production domain remains unset.
 - P1: source display policies after audit; trusted seed lists/aggregators.
-- P2: magic links by default or alternative; email provider.
+- P2: human chose magic links and Mailtrap through `.env`.
 - P4: confirm timezone/hiring-mode/region filtering defaults.
 - P5: open vs invited signup, indexing (default no), hosting and encrypted backup destination; recheck display policies.
 - P6: additional trusted discovery lists/aggregators.
@@ -80,3 +80,13 @@ seed lists and excerpt display are recorded in docs/sources.md and the ADR log.
 P1 live coverage, deduplication and failure behavior are recorded with exact run
 counts in [ingestion-report.md](ingestion-report.md). `just check` passes all 64
 tests, lint/format and Pyright. The phase gate is satisfied before P2 begins.
+
+## P2 completed verification
+
+Magic links and Mailtrap were selected by the human. The existing P0 account
+schema supports P2 without a schema migration. Identity/profile security and
+operational verification are recorded in [identity.md](identity.md). `just check`
+passes 111 tests plus lint/format and Pyright on Python 3.15.2. The profile flow
+was exercised in a real local browser at desktop/mobile sizes without CSP or
+console errors. Mailtrap delivery itself awaits human credentials, with SMTP
+TLS/message handling covered by mocks and local sign-in by an injected inbox.

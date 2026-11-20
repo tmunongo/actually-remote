@@ -18,25 +18,28 @@ uv run remotefit serve
 
 If `just` is already on your PATH, `just check` works too. Development tools,
 including `just`, are declared in the uv development dependency group.
-Configuration is explicit environment variables; see `.env.example`. There is
+Configuration comes from environment variables and the ignored local `.env`;
+see `.env.example` and [Mailtrap setup](docs/identity.md). There is
 no personal configuration file. The local SQLite database is gitignored.
-`/healthz` is the only HTTP endpoint in P0.
+Sign-in and profile pages are available locally; `/healthz` remains the health endpoint.
 
 ## Implementation status
 
 **P0 complete.** `uv sync`, `uv run remotefit --help`, and `just check` pass.
 **P1 complete.** Greenhouse, Lever and Ashby ingestion is implemented; the live
 acceptance run stored 4,779 jobs from 51 companies, with zero duplicate groups.
-The suite includes lint, formatting, Pyright and 64 tests. See the
+The suite includes lint, formatting, Pyright and 111 tests. See the
 [ingestion report](docs/ingestion-report.md) for freshness, source failures and
-limits. Identity, browse UI and eligibility are later phases.
+limits. **P2 complete:** magic links, Mailtrap-compatible SMTP, secure sessions,
+profiles/Audience, country selection, export/deletion and admin/cleanup commands.
+Browse UI and eligibility remain P3/P4.
 See [implementation status](docs/implementation.md) and [decisions](docs/decisions.md).
 Do not deploy this scaffold as the public product.
 
 Dependencies are added as phases need them. Use `uv add` and commit `uv.lock`
 when dependencies change. Never use pip or
-requirements.txt. Commands for later phases will be registered when implemented. Authentication
-and public browsing are not implemented yet.
+requirements.txt. Commands for later phases will be registered when implemented.
+Public job browsing is not implemented yet.
 
 ## Ingestion
 
@@ -51,3 +54,11 @@ fixed, audited public API hosts. No employer HTML is crawled. It records partial
 failures, never closes jobs from a failed run, caches unavailable boards, and
 retains compressed raw data for local reprocessing. Supply the real contact
 origin via BASE_URL before operating a public crawler.
+
+## Sign-in and profile
+
+Copy `.env.example` to `.env` and fill in your Mailtrap integration settings.
+Then run `uv run remotefit serve` and open `http://localhost:8000/signin`.
+Mailtrap Sandbox captures the sign-in message in its inbox. If no `.env` is
+configured, the development console mailer prints the link locally. See
+[identity and security](docs/identity.md) for provider setup, limits and checks.

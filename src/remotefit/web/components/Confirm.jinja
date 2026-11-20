@@ -1,0 +1,16 @@
+{#def viewer, countries, token, error #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Confirm sign-in">
+  <section class="page-column narrow">
+    <p class="eyebrow">Your account</p><h1>Confirm sign-in</h1>
+    {% if error %}
+    <p class="error" role="alert">{{ error }}</p><a href="/signin">Request a new link</a>
+    {% else %}
+    <p>Select the button to finish signing in to this browser.</p>
+    <form method="post" action="/signin/confirm">
+      <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <button>Sign in to Actually Remote</button>
+    </form>
+    {% endif %}
+  </section>
+</BaseLayout>

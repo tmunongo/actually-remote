@@ -1,0 +1,19 @@
+{#def viewer, countries, title="Actually Remote" #}
+{#css /static/css/app.css #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"includeIndicatorStyles":false,"historyCacheSize":0}'>
+  <title>{{ title }} · Actually Remote</title>
+  {{ catalog.render_assets() }}
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token":"{{ viewer.csrf_token }}"}'>
+  <a class="skip" href="#main">Skip to content</a>
+  <TopBar viewer={{ viewer }} />
+  <main id="main" tabindex="-1">{{ content }}</main>
+  <footer>Actually Remote <span>Evidence before effort.</span></footer>
+</body>
+</html>

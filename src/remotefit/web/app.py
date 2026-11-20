@@ -1,14 +1,85 @@
-"""P0 health endpoint. Public application routes arrive after security in P2."""
+"""App factory with security enabled before any account or profile route."""
 
-from fastapi import FastAPI
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
 
+from fastapi import Depends, FastAPI
+from itsdangerous import URLSafeTimedSerializer
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.staticfiles import StaticFiles
+
+from remotefit.auth.login import LoginService
+from remotefit.auth.mailer import Mailer, configured_mailer
+from remotefit.auth.rate_limit import MemoryRateLimiter
+from remotefit.auth.repository import AuthStore
+from remotefit.auth.security import SecurityMiddleware, check_csrf
+from remotefit.services.profiles import ProfileService
 from remotefit.settings import Settings
+from remotefit.store.database import build_engine
+from remotefit.store.personal import PersonalStore
+from remotefit.web.assets import ComponentAssets
+from remotefit.web.render import Renderer
+from remotefit.web.routes.identity import router
 
 
-def create_app() -> FastAPI:
-    settings = Settings()
-    app = FastAPI(title="Actually Remote", docs_url=None, redoc_url=None, openapi_url=None)
+class NoAccessLog(logging.Filter):
+    def filter(self, record):
+        return False
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        app.state.engine.dispose()
+
+
+def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -> FastAPI:
+    settings = settings or Settings()
+    app = FastAPI(
+        title="Actually Remote",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        dependencies=[Depends(check_csrf)],
+        lifespan=lifespan,
+    )
     app.state.settings = settings
+    app.state.engine = build_engine(settings.database_url)
+    app.state.auth_store = AuthStore(app.state.engine)
+    app.state.profiles = ProfileService(PersonalStore(app.state.engine))
+    app.state.limiter = MemoryRateLimiter(settings.secret_key.get_secret_value())
+    app.state.csrf_signer = URLSafeTimedSerializer(
+        settings.secret_key.get_secret_value(), salt="anonymous-csrf-v1"
+    )
+    app.state.login = LoginService(
+        app.state.auth_store,
+        mailer or configured_mailer(settings),
+        app.state.limiter,
+        settings.base_url,
+    )
+    app.state.renderer = Renderer()
+    # Uvicorn request-line logs include magic-link query tokens. Disable them
+    # even when the app is launched outside the provided no-access-log CLI.
+    logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, NoAccessLog) for f in logger.filters):
+        logger.addFilter(NoAccessLog())
+    from urllib.parse import urlsplit
+
+    hosts = [urlsplit(settings.base_url).hostname or "localhost"]
+    if settings.environment == "dev":
+        hosts += ["localhost", "127.0.0.1"]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    app.add_middleware(SecurityMiddleware)
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+    app.mount(
+        "/components",
+        ComponentAssets(directory=Path(__file__).parent / "components"),
+        name="components",
+    )
 
     @app.get("/healthz", include_in_schema=False)
     def health() -> dict[str, str]:

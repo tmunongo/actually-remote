@@ -124,3 +124,53 @@ Regenerate the uv lockfile and recreate the environment using Python 3.15.2.
 `just check` passes lint, formatting, type checking and all 64 tests under that
 interpreter. Earlier reports mentioning Python 3.12 describe historical runs,
 not the current supported runtime.
+
+## 0012 — Magic links, Mailtrap and operational dotenv
+
+The human selected magic links only and will configure Mailtrap using `.env`.
+Enable pydantic-settings dotenv loading, with process environment precedence,
+superseding ADR 0002's no-dotenv choice. The ignored file contains only operational
+settings, never personal profile preferences. SMTP supports STARTTLS/implicit
+TLS without plaintext fallback; missing SMTP host/sender fails configuration.
+Sandbox captures messages; verified live sending credentials are a separate
+provider setting. No credentials are supplied or committed by the agent.
+
+## 0013 — Credential bootstrap and personal-data isolation
+
+Authentication must find identity from an email token or session hash before a
+user_id exists. Keep that unavoidable bootstrap in auth/repository.py, with no
+unauthenticated personal-data lookup routes. Every personal repository operation
+requires user_id and constrains its queries accordingly. Login token consumption
+and session creation are one short transaction; magic-link GETs never consume
+credentials. New logins revoke the browser's old session and rotate the ID.
+
+Anonymous CSRF uses a timed signed token plus same-origin checks rather than an
+extra cookie or anonymous session row. Authenticated CSRF uses the session token.
+This preserves the two-functional-cookie requirement. Account deletion also
+removes email-matched pending login tokens because those rows lack a user FK.
+User-attributed audit rows are deleted; only an identity-free deletion event is
+retained. Catalog data and anonymized gold labels remain independent.
+
+## 0014 — CSP-compatible templates, assets and logs
+
+JinjaX 0.68 copies the supplied autoescape setting, so enable it explicitly for
+all .jinja components. Render whole pages through the catalog to finalize external
+CSS assets; serialize each shared catalog render so concurrent requests cannot
+interleave asset collection. Serve only CSS from the component asset directory.
+HTMX 2.0.11 disables indicator-style injection as well as evaluation/script
+swapping/external requests; disable history cache for personal content. Fonts
+and HTMX are self-hosted with pinned provenance, hashes and license notices.
+
+Uvicorn request-line logging is disabled since magic links carry query tokens.
+Caught request failures log only a category/type, not exception text or tracebacks
+that could contain personal data. All response classes receive security headers,
+including errors; sign-in uses no-referrer and account content no-store.
+
+## 0015 — Bounded single-worker rate limiter
+
+Use the plan's permitted in-process limiter with hashed HMAC keys, a bounded map
+and token refill. It protects email requests and confirmations now; import,
+reports and search will use the same interface in their phases. P2 runs one
+worker. Multiple-worker deployment must introduce a shared limiter in P5 so the
+limits do not multiply by worker count. Forwarded client IPs are trusted only
+from configured proxy IPs and parsed from the trusted end of the chain.

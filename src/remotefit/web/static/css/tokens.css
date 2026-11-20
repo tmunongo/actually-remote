@@ -1,0 +1,16 @@
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    --paper: #f4f0e6; --surface: #eae5d9; --ink: #1b1a17; --muted: #656052;
+    --rule: #cfc8b8; --control-border: #857e6f; --accent: #17595a; --on-accent: #fff;
+    --vermilion: #a23725; --confirmed: #2f6a46; --likely: #566b36; --unclear: #656052; --restricted: #9e3d2d;
+    --sans: "IBM Plex Sans", system-ui, sans-serif; --serif: "IBM Plex Serif", Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #1b1a17; --surface: #25231e; --ink: #f4f0e6; --muted: #c2baaa;
+      --rule: #665f51; --control-border: #9b917d; --accent: #80b9ad; --on-accent: #1b1a17;
+      --vermilion: #f0a08b; --confirmed: #9ec49f; --likely: #c4ce93; --unclear: #c2baaa; --restricted: #f0a08b;
+    }
+  }
+}

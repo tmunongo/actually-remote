@@ -1,0 +1,27 @@
+[
+  {
+    "path": "vendor/htmx-2.0.11.min.js",
+    "url": "https://raw.githubusercontent.com/bigskysoftware/htmx/v2.0.11/dist/htmx.min.js",
+    "sha256": "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"
+  },
+  {
+    "path": "vendor/htmx-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/bigskysoftware/htmx/v2.0.11/LICENSE",
+    "sha256": "d3d2456f76414f2456104660ebd65aff1c04cd7966b942bdabd63f3cdb316a38"
+  },
+  {
+    "path": "fonts/LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/IBM/plex/2e90fe366fdc27c12682db13e5aa20ded3d90908/LICENSE.txt",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+  },
+  {
+    "path": "fonts/IBMPlexSans-Regular.woff2",
+    "url": "https://raw.githubusercontent.com/IBM/plex/2e90fe366fdc27c12682db13e5aa20ded3d90908/packages/plex-sans/fonts/complete/woff2/IBMPlexSans-Regular.woff2",
+    "sha256": "78efbe80177406a1b80d5925e706e3366290bf0d5309d7b0bd2d7f0d607f3c4c"
+  },
+  {
+    "path": "fonts/IBMPlexSerif-Regular.woff2",
+    "url": "https://raw.githubusercontent.com/IBM/plex/2e90fe366fdc27c12682db13e5aa20ded3d90908/packages/plex-serif/fonts/complete/woff2/IBMPlexSerif-Regular.woff2",
+    "sha256": "024ebce13cec984b46e350dd85fa7c01105c777e116bfe95f097ad7fa93f39f2"
+  }
+]
