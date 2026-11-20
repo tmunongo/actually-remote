@@ -12,7 +12,10 @@ import yaml
 from itsdangerous import BadSignature, URLSafeSerializer
 from pydantic import BaseModel, Field
 
+from remotefit.domain.audience import Audience
+from remotefit.domain.eligibility import LABELS, Assessment, EligibilityScope, verdict
 from remotefit.domain.search import SearchParams
+from remotefit.services.eligibility_config import load_policy
 from remotefit.services.profiles import COUNTRIES
 from remotefit.store.personal import PersonalStore
 from remotefit.store.search import SearchIndex
@@ -63,6 +66,11 @@ class JobView(BaseModel):
     verified: str = ""
     verified_label: str = ""
     note: str = ""
+    eligibility_label: str = ""
+    eligibility_text: str = ""
+    eligibility_glyph: str = "□"
+    eligibility_explanation: str = ""
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class BrowseView(BaseModel):
@@ -98,7 +106,7 @@ def external_url(value: str | None) -> str:
 
 def parse_search(values) -> SearchParams:
     data = {name: values.get(name) for name in SearchParams.model_fields if name in values}
-    for name in ("role", "seniority"):
+    for name in ("role", "seniority", "label"):
         if name in values:
             data[name] = values.getlist(name)
     for name in ("min_salary", "selected"):
@@ -159,9 +167,15 @@ class CatalogService:
         self.policies: dict[str, Any] = policies or {}
 
     def initial(self, user_id: int | None, country: str = "") -> SearchParams:
-        data: dict[str, Any] = {"country": country}
+        data: dict[str, Any] = {"country": country, "sort": "eligibility"}
         if user_id is not None:
             profile = self.personal.profile(user_id)
+            minimum = profile["default_min_label"]
+            data["label"] = (
+                list(LABELS[: LABELS.index(minimum) + 1])
+                if minimum in LABELS and minimum != "restricted"
+                else []
+            )
             data |= {
                 "q": " ".join(json.loads(profile["keywords_json"] or "[]"))[:120],
                 "role": json.loads(profile["role_families_json"] or "[]"),
@@ -171,21 +185,37 @@ class CatalogService:
             }
         return SearchParams.model_validate(data)
 
-    def _fingerprint(self, query: SearchParams, user_id: int | None) -> str:
+    def _fingerprint(
+        self, query: SearchParams, user_id: int | None, audience: Audience | None = None
+    ) -> str:
         return hashlib.sha256(
             json.dumps(
-                {"query": query.model_dump(exclude={"cursor", "selected"}), "viewer": user_id},
+                {
+                    "query": query.model_dump(exclude={"cursor", "selected"}),
+                    "viewer": user_id,
+                    "audience": {
+                        "resident_country": audience.resident_country,
+                        "authorized_countries": sorted(audience.authorized_countries),
+                        "utc_offset": audience.utc_offset,
+                        "max_tz_difference_hours": audience.max_tz_difference_hours,
+                        "accepted_hiring_modes": sorted(audience.accepted_hiring_modes),
+                    }
+                    if audience
+                    else None,
+                },
                 sort_keys=True,
             ).encode()
         ).hexdigest()
 
-    def _after(self, query: SearchParams, user_id: int | None) -> dict[str, Any] | None:
+    def _after(
+        self, query: SearchParams, user_id: int | None, audience: Audience | None = None
+    ) -> dict[str, Any] | None:
         if not query.cursor:
             return None
         try:
             data = self.signer.loads(query.cursor)
             if (
-                data["query"] != self._fingerprint(query, user_id)
+                data["query"] != self._fingerprint(query, user_id, audience)
                 or not isinstance(data["id"], int)
                 or data["id"] < 1
             ):
@@ -198,10 +228,14 @@ class CatalogService:
         except BadSignature, KeyError, TypeError, ValueError:
             raise ValueError("This page link is invalid. Start from the first page.") from None
 
-    def validate_page(self, query: SearchParams, user_id: int | None) -> None:
-        self._after(query, user_id)
+    def validate_page(
+        self, query: SearchParams, user_id: int | None, audience: Audience | None = None
+    ) -> None:
+        self._after(query, user_id, audience)
 
-    def _job(self, row: dict[str, Any], query: SearchParams) -> JobView:
+    def _job(
+        self, row: dict[str, Any], query: SearchParams, audience: Audience | None = None
+    ) -> JobView:
         policy = self.policies.get(row["source"], {})
         display = policy.get("display_policy", "link_only")
         if display not in {"full", "excerpt", "link_only"}:
@@ -216,7 +250,48 @@ class CatalogService:
         except ValueError:
             verified_label = "Time unavailable"
         original = external_url(row.get("url"))
+        assessment = row.get("assessment")
+        label = row.get("eligibility_label") or ""
+        probability = row.get("eligibility_probability")
+        explanation = ""
+        if audience is not None and "assessment" in row:
+            result = verdict(
+                assessment or Assessment(explicit=False, scope=EligibilityScope()),
+                audience,
+                load_policy(),
+            )
+            label, probability, explanation = result.label, result.probability, result.explanation
+        evidence = (
+            [
+                {
+                    "snippet": signal.snippet,
+                    "url": external_url(signal.source_url),
+                    "weight": f"{signal.weight:+.2f}",
+                    "kind": signal.kind.replace("_", " "),
+                    "extractor": signal.extractor,
+                    "version": signal.extractor_version,
+                }
+                for signal in assessment.signals
+            ]
+            if assessment
+            else []
+        )
         return JobView(
+            eligibility_label=label,
+            eligibility_text=(
+                label.title() + (f" {probability:.0%}" if probability is not None else "")
+            )
+            if label
+            else "",
+            eligibility_glyph={
+                "confirmed": "■",
+                "likely": "◧",
+                "unclear": "□",
+                "unlikely": "△",
+                "restricted": "⊠",
+            }.get(label, "□"),
+            eligibility_explanation=explanation,
+            evidence=evidence,
             id=row["id"],
             title=row["title"],
             company=row["company_name"],
@@ -243,20 +318,33 @@ class CatalogService:
             note=row.get("personal_note") or "",
         )
 
-    def detail(self, job_id: int, query: SearchParams, *, user_id: int | None) -> JobView | None:
-        row = self.index.detail(job_id, user_id=user_id)
-        return self._job(row, query) if row else None
+    def detail(
+        self,
+        job_id: int,
+        query: SearchParams,
+        *,
+        user_id: int | None,
+        audience: Audience | None = None,
+    ) -> JobView | None:
+        row = self.index.detail(job_id, user_id=user_id, audience=audience)
+        return self._job(row, query, audience) if row else None
 
-    def browse(self, query: SearchParams, *, user_id: int | None) -> BrowseView:
+    def browse(
+        self, query: SearchParams, *, user_id: int | None, audience: Audience | None = None
+    ) -> BrowseView:
         if query.status and user_id is None:
             raise PermissionError("Sign in to filter your saved work")
-        result = self.index.search(query, user_id=user_id, after=self._after(query, user_id))
+        result = self.index.search(
+            query, user_id=user_id, after=self._after(query, user_id, audience), audience=audience
+        )
         facets = {}
         for name, counts in result["facets"].items():
             selected = getattr(query, name)
             values = set(counts) | (
                 set(selected) if isinstance(selected, list) else {selected} if selected else set()
             )
+            if name == "label" and audience is not None:
+                values |= set(LABELS)
             labels = SCOPE_NAMES if name == "scope" else {}
             facets[name] = [
                 OptionView(
@@ -265,7 +353,9 @@ class CatalogService:
                     count=counts.get(value, 0),
                     selected=value in selected if isinstance(selected, list) else value == selected,
                 )
-                for value in sorted(values)
+                for value in sorted(
+                    values, key=lambda value: LABELS.index(value) if name == "label" else value
+                )
             ]
         chips = []
         for name, label in (
@@ -274,6 +364,7 @@ class CatalogService:
             ("seniority", "Seniority"),
             ("source", "Source"),
             ("scope", "Scope"),
+            ("label", "Eligibility"),
             ("status", "Status"),
             ("salary", "Salary shown"),
             ("min_salary", "Annual minimum"),
@@ -327,16 +418,20 @@ class CatalogService:
             last = result["rows"][-1]
             cursor = self.signer.dumps(
                 {
-                    "query": self._fingerprint(query, user_id),
+                    "query": self._fingerprint(query, user_id, audience),
                     "value": last["order_value"],
                     "id": last["id"],
                 }
             )
             next_url = query.url(cursor=cursor, selected=None)
-        detail = self.detail(query.selected, query, user_id=user_id) if query.selected else None
+        detail = (
+            self.detail(query.selected, query, user_id=user_id, audience=audience)
+            if query.selected
+            else None
+        )
         return BrowseView(
             query=query,
-            rows=[self._job(row, query) for row in result["rows"]],
+            rows=[self._job(row, query, audience) for row in result["rows"]],
             total=result["total"],
             facets=facets,
             chips=chips,
@@ -344,7 +439,7 @@ class CatalogService:
             detail_missing=query.selected is not None and detail is None,
             next_url=next_url,
             first_url=query.url(cursor="", selected=None),
-            reset_url=SearchParams(country=query.country).url(),
+            reset_url=SearchParams(country=query.country, sort="eligibility").url(),
             query_string=urlencode(query.pairs()),
             searches=self.personal.searches(user_id) if user_id else [],
             search_fields=query.pairs(exclude=frozenset({"q", "cursor", "selected"})),
@@ -366,7 +461,7 @@ class CatalogService:
         if row is None:
             return None
         values = parse_qs(row["query_string"], keep_blank_values=True)
-        data = {k: v if k in {"role", "seniority"} else v[-1] for k, v in values.items()}
+        data = {k: v if k in {"role", "seniority", "label"} else v[-1] for k, v in values.items()}
         return SearchParams.model_validate(data).url()
 
     def delete_search(self, user_id: int, search_id: int) -> bool:

@@ -2,7 +2,7 @@
 <li class="job-row" data-job-row="{{ job.id }}" data-apply-url="{{ job.apply_url }}">
   <div class="job-main">
     <h2><a class="job-link" href="{{ job.detail_url }}" hx-get="{{ job.select_url }}" hx-target="#detail-panel" hx-swap="outerHTML" hx-push-url="true"{% if job.id == query.selected %} aria-current="true"{% endif %}>{{ job.title }}</a></h2>
-    <p class="company-name">{{ job.company }} <span class="scope-stamp">· <span aria-hidden="true">□</span> {{ job.scope }}</span></p>
+    <p class="company-name">{{ job.company }} <span class="scope-stamp">· <EligibilityMark job={{ job }} /></span></p>
   </div>
   <div class="job-location">{{ job.location }}<span class="help">{{ job.workplace | capitalize }}</span></div>
   <div class="job-numbers"><span class="salary-line">{{ job.salary }}</span><time{% if job.date %} datetime="{{ job.date }}"{% endif %}>{{ job.age }}</time>{% if job.status %}<span class="personal-mark"> · {{ job.status | capitalize }}</span>{% endif %}

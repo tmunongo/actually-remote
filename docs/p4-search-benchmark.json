@@ -1,0 +1,24 @@
+{
+  "jobs": 10000,
+  "method": "Personalized page, count and all disjunctive facets; 10 warm samples; p95 uses maximum. No HTTP/network.",
+  "results": {
+    "all_eligibility": {
+      "first_ms": 55.71,
+      "median_ms": 49.87,
+      "p95_ms": 51.58,
+      "matches": 10000
+    },
+    "confirmed_likely": {
+      "first_ms": 56.48,
+      "median_ms": 52.0,
+      "p95_ms": 60.16,
+      "matches": 6000
+    },
+    "text_eligibility": {
+      "first_ms": 54.44,
+      "median_ms": 49.01,
+      "p95_ms": 52.23,
+      "matches": 10000
+    }
+  }
+}

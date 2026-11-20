@@ -43,6 +43,7 @@
         <label for="currency">Salary currency</label>
         <input id="currency" name="salary_currency" value="{{ profile.salary_currency or '' }}" placeholder="USD" maxlength="3">
         <label for="min-label">Lowest eligibility label shown by default</label>
+        <p class="help">Restricted includes every label, ranked by eligibility when you enter a fresh search.</p>
         <select id="min-label" name="default_min_label">{% for label in ['confirmed','likely','unclear','unlikely','restricted'] %}<option value="{{ label }}"{% if label == profile.default_min_label %} selected{% endif %}>{{ label | capitalize }}</option>{% endfor %}</select>
       </fieldset>
       <fieldset><legend>Notifications</legend>

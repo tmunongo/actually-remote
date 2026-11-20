@@ -4,9 +4,13 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import REAL, Engine, Integer, and_, func, literal, or_, select, text
+from sqlalchemy import REAL, Engine, Integer, and_, func, literal, or_, select, text, union_all
 
+from remotefit.domain.audience import Audience
+from remotefit.domain.eligibility import Policy
 from remotefit.domain.search import SearchParams
+from remotefit.store.assessments import latest
+from remotefit.store.eligibility_sql import projection
 from remotefit.store.models import companies, jobs, metadata, user_job_state
 
 PAGE_SIZE = 25
@@ -19,14 +23,22 @@ def search_terms(value: str) -> str:
 
 class SearchIndex(Protocol):
     def search(
-        self, query: SearchParams, *, user_id: int | None, after: dict[str, Any] | None = None
+        self,
+        query: SearchParams,
+        *,
+        user_id: int | None,
+        after: dict[str, Any] | None = None,
+        audience: Audience | None = None,
     ) -> dict[str, Any]: ...
-    def detail(self, job_id: int, *, user_id: int | None) -> dict[str, Any] | None: ...
+    def detail(
+        self, job_id: int, *, user_id: int | None, audience: Audience | None = None
+    ) -> dict[str, Any] | None: ...
 
 
 class SQLiteSearchIndex:
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, policy: Policy | None = None):
         self.engine = engine
+        self.policy = policy or Policy()
 
     def _base(
         self,
@@ -35,6 +47,8 @@ class SQLiteSearchIndex:
         exclude: str = "",
         *,
         include_hidden: bool = False,
+        audience: Audience | None = None,
+        eligibility=None,
     ):
         scope = metadata.tables["job_scope"]
         kind = func.coalesce(scope.c.kind, "unknown")
@@ -96,7 +110,19 @@ class SQLiteSearchIndex:
                 filters.append(state == query.status)
             elif exclude != "status" and not include_hidden:
                 filters.append(or_(state.is_(None), state != "hidden"))
+        if eligibility is not None:
+            source = source.outerjoin(eligibility, eligibility.c.job_id == jobs.c.id)
+            label = func.coalesce(eligibility.c.label, "unclear")
+            probability = eligibility.c.probability
+            eligibility_rank = func.coalesce(eligibility.c.rank, 2)
+        else:
+            label, probability, eligibility_rank = literal(None), literal(None), literal(2)
+        if exclude != "label" and query.label and audience is not None:
+            filters.append(label.in_(query.label))
         columns = {
+            "label": label,
+            "probability": probability,
+            "eligibility": eligibility_rank,
             "scope": kind,
             "source": jobs.c.source,
             "workplace": func.coalesce(jobs.c.workplace_type, "unknown"),
@@ -110,9 +136,17 @@ class SQLiteSearchIndex:
         return source, filters, columns
 
     def search(
-        self, query: SearchParams, *, user_id: int | None, after: dict[str, Any] | None = None
+        self,
+        query: SearchParams,
+        *,
+        user_id: int | None,
+        after: dict[str, Any] | None = None,
+        audience: Audience | None = None,
     ) -> dict[str, Any]:
-        source, filters, columns = self._base(query, user_id)
+        eligibility = projection(audience, self.policy) if audience else None
+        source, filters, columns = self._base(
+            query, user_id, audience=audience, eligibility=eligibility
+        )
         order_value = columns["rank" if query.sort == "relevance" else query.sort]
         state = user_job_state.c.status if user_id is not None else literal(None)
         statement = (
@@ -121,6 +155,8 @@ class SQLiteSearchIndex:
                 companies.c.name.label("company_name"),
                 columns["scope"].label("scope_kind"),
                 state.label("personal_status"),
+                columns["label"].label("eligibility_label"),
+                columns["probability"].label("eligibility_probability"),
                 order_value.label("order_value"),
             )
             .select_from(source)
@@ -129,36 +165,43 @@ class SQLiteSearchIndex:
         if after:
             comparison = (
                 order_value > after["value"]
-                if query.sort == "relevance"
+                if query.sort in {"relevance", "eligibility"}
                 else order_value < after["value"]
             )
             statement = statement.where(
                 or_(comparison, and_(order_value == after["value"], jobs.c.id < after["id"]))
             )
         statement = statement.order_by(
-            order_value.asc() if query.sort == "relevance" else order_value.desc(), jobs.c.id.desc()
+            order_value.asc() if query.sort in {"relevance", "eligibility"} else order_value.desc(),
+            jobs.c.id.desc(),
         ).limit(PAGE_SIZE + 1)
         with self.engine.connect() as conn:
             rows = [dict(row) for row in conn.execute(statement).mappings()]
-            total = conn.execute(
-                select(func.count()).select_from(source).where(*filters)
-            ).scalar_one()
-            facets = {}
-            for name in ("scope", "source", "workplace", "role", "seniority", "status"):
-                if name == "status" and user_id is None:
+            aggregates = [
+                select(literal("__total"), literal(""), func.count())
+                .select_from(source)
+                .where(*filters)
+            ]
+            for name in ("label", "scope", "source", "workplace", "role", "seniority", "status"):
+                if (name == "status" and user_id is None) or (name == "label" and audience is None):
                     continue
-                facet_source, facet_filters, facet_columns = self._base(query, user_id, name)
+                facet_source, facet_filters, facet_columns = self._base(
+                    query, user_id, name, audience=audience, eligibility=eligibility
+                )
                 column = facet_columns[name]
-                facets[name] = {
-                    value: count
-                    for value, count in conn.execute(
-                        select(column, func.count())
-                        .select_from(facet_source)
-                        .where(*facet_filters)
-                        .group_by(column)
-                    )
-                    if value is not None
-                }
+                aggregates.append(
+                    select(literal(name), column, func.count())
+                    .select_from(facet_source)
+                    .where(*facet_filters)
+                    .group_by(column)
+                )
+            facets = {}
+            total = 0
+            for name, value, count in conn.execute(union_all(*aggregates)):
+                if name == "__total":
+                    total = count
+                elif value is not None:
+                    facets.setdefault(name, {})[value] = count
         return {
             "rows": rows[:PAGE_SIZE],
             "more": len(rows) > PAGE_SIZE,
@@ -166,9 +209,13 @@ class SQLiteSearchIndex:
             "facets": facets,
         }
 
-    def detail(self, job_id: int, *, user_id: int | None) -> dict[str, Any] | None:
+    def detail(
+        self, job_id: int, *, user_id: int | None, audience: Audience | None = None
+    ) -> dict[str, Any] | None:
         query = SearchParams(workplace="any")
-        source, filters, columns = self._base(query, user_id, include_hidden=True)
+        source, filters, columns = self._base(
+            query, user_id, include_hidden=True, audience=audience
+        )
         state = user_job_state.c.status if user_id is not None else literal(None)
         note = user_job_state.c.note if user_id is not None else literal(None)
         with self.engine.connect() as conn:
@@ -188,4 +235,7 @@ class SQLiteSearchIndex:
                 .mappings()
                 .one_or_none()
             )
-            return dict(row) if row else None
+            if row is None:
+                return None
+            assessment = latest(conn, job_id)
+            return dict(row) | {"assessment": assessment}

@@ -181,6 +181,7 @@ for subject in ("job", "company"):
         real("utc_offset_max"),
         text("hiring_mode"),
         integer("requires_work_auth"),
+        integer("timezone_approximate", required=True, default="0"),
         CheckConstraint("explicit IN (0,1)"),
     )
     for suffix in ("country", "excluded"):

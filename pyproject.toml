@@ -47,6 +47,7 @@ dev = [
     "rust-just>=1.40",
     "respx>=0.23.1",
     "playwright>=1.65.2",
+    "hypothesis>=6.170.17",
 ]
 
 [tool.ruff]

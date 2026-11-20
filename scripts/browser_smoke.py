@@ -20,7 +20,9 @@ import httpx
 from playwright.sync_api import expect, sync_playwright
 
 from remotefit.auth.repository import AuthStore
+from remotefit.domain.eligibility import Assessment, EligibilityScope, Signal
 from remotefit.settings import Settings
+from remotefit.store.assessments import save
 from remotefit.store.database import build_engine
 from remotefit.store.migrate import migrate
 from remotefit.store.models import companies, jobs
@@ -76,6 +78,28 @@ def main() -> None:
                     for n in range(1, 31)
                 ],
             )
+        for job_id, scope, quote in [
+            (1, EligibilityScope(kind="countries", countries=frozenset({"US"})), "US only"),
+            (2, EligibilityScope(kind="worldwide"), "Work from anywhere in the world"),
+        ]:
+            save(
+                engine,
+                job_id,
+                Assessment(
+                    explicit=True,
+                    scope=scope,
+                    signals=[
+                        Signal(
+                            kind="geography",
+                            polarity=1,
+                            weight=3,
+                            snippet=quote,
+                            source_url="https://example.invalid/job",
+                            extractor="browser.fixture",
+                        )
+                    ],
+                ),
+            )
         token = AuthStore(engine).issue("browser@example.org")
         engine.dispose()
         server = subprocess.Popen(
@@ -121,6 +145,19 @@ def main() -> None:
                         errors.append(message.text) if message.type == "error" else None
                     ),
                 )
+                page.goto(base + "/jobs/1?country=ZW", wait_until="networkidle")
+                expect(page.locator("#evidence")).to_contain_text("Restricted 3%")
+                page.goto(base + "/jobs/1?country=US", wait_until="networkidle")
+                expect(page.locator("#evidence")).to_contain_text("Confirmed 97%")
+                page.goto(
+                    base + "/?country=ZW&sort=eligibility&selected=2", wait_until="networkidle"
+                )
+                expect(page.locator("[data-job-row]").first).to_have_attribute("data-job-row", "2")
+                expect(page.locator("#evidence")).to_contain_text("Work from anywhere in the world")
+                expect(page.locator('link[href="/components/EligibilityMark.css"]')).to_have_count(
+                    1
+                )
+                page.screenshot(path="/private/tmp/actually-remote-p4-desktop.png", full_page=True)
                 page.goto(base + "/?workplace=remote&sort=newest", wait_until="networkidle")
                 expect(page.locator("[data-job-row]")).to_have_count(25)
                 page.get_by_role("link", name="Next 25 jobs →", exact=True).click()
@@ -150,6 +187,7 @@ def main() -> None:
                     expect(
                         page.locator(f'[data-job-row="{selected}"] .personal-mark')
                     ).to_contain_text(label)
+                expect(page.locator(".htmx-settling")).to_have_count(0)
                 page.keyboard.press("?")
                 expect(page.locator("#shortcut-help")).to_be_visible()
                 page.get_by_role("button", name="Close shortcuts").click()
@@ -179,6 +217,7 @@ def main() -> None:
                     {
                         "status": "passed",
                         "sign_in": True,
+                        "personal_eligibility_and_evidence": True,
                         "history": True,
                         "search_filters": True,
                         "keyboard_state": True,

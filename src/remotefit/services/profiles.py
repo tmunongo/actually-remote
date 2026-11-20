@@ -44,7 +44,7 @@ class ProfileInput(BaseModel):
     min_salary: float | None = Field(default=None, ge=0, le=1_000_000_000, allow_inf_nan=False)
     salary_currency: str | None = None
     default_min_label: Literal["confirmed", "likely", "unclear", "unlikely", "restricted"] = (
-        "likely"
+        "restricted"
     )
     digest_frequency: Literal["off", "weekly", "daily"] = "off"
     share_outcomes: bool = False
@@ -120,7 +120,7 @@ def form_values(form) -> dict[str, Any]:
         },
         "min_salary": form.get("min_salary") or None,
         "salary_currency": form.get("salary_currency") or None,
-        "default_min_label": form.get("default_min_label", "likely"),
+        "default_min_label": form.get("default_min_label", "restricted"),
         "digest_frequency": form.get("digest_frequency", "off"),
         "share_outcomes": form.get("share_outcomes") == "on",
     }

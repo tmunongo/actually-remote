@@ -1,0 +1,39 @@
+# Unfitted starting weights, NOT calibrated guarantees. See docs/p4-report.md.
+version: rules-v1
+base_rate: 0.25
+explicit_yes: 0.97
+explicit_no: 0.03
+explicit_maybe: 0.50
+confirmed: 0.90
+likely: 0.65
+unclear: 0.35
+unlikely: 0.10
+mode_cap: 0.34
+weights:
+  worldwide: 3.5
+  geography: -2.5
+  exclusion: -2.0
+  timezone: 0.2
+  work_authorization: -1.0
+  hiring_mode: 0.0
+  eor: 1.8
+  contractor: 1.0
+  us_benefits: -1.1
+  us_pay_transparency: -0.5
+  hybrid: -2.0
+  relocation: -1.5
+  remote_policy: 0.5
+caps:
+  worldwide: 3.5
+  geography: 3.5
+  exclusion: 2.5
+  timezone: 0.5
+  work_authorization: 1.5
+  hiring_mode: 0.0
+  eor: 1.8
+  contractor: 1.0
+  us_benefits: 1.1
+  us_pay_transparency: 0.5
+  hybrid: 2.0
+  relocation: 1.5
+  remote_policy: 0.5

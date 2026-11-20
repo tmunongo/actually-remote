@@ -113,5 +113,45 @@ def reindex() -> None:
         engine.dispose()
 
 
+@app.command("reassess")
+def reassess_command(
+    all_jobs: bool = typer.Option(False, "--all"), source: str | None = None
+) -> None:
+    """Rebuild eligibility facts and projections from stored jobs, without requests."""
+    from remotefit.services.assessment import reassess
+
+    if not all_jobs and not source:
+        raise typer.BadParameter("Choose --all or --source")
+    engine = build_engine(Settings().database_url)
+    try:
+        typer.echo(json.dumps(reassess(engine, source), sort_keys=True))
+    finally:
+        engine.dispose()
+
+
+@app.command("report")
+def report_command(gold: Path = Path("tests/gold/jobs.jsonl"), output: Path | None = None) -> None:
+    """Report scope accuracy, cross-audience precision, Brier score and deciles."""
+    from remotefit.services.evaluation import report
+
+    result = json.dumps(report(gold), indent=2, sort_keys=True)
+    if output:
+        output.write_text(result + "\n")
+    else:
+        typer.echo(result)
+
+
+@app.command("label")
+def label_command(job_id: int | None = None) -> None:
+    """Human-label a stored posting's true scope, never a per-country verdict."""
+    from remotefit.services.labeling import label_job
+
+    engine = build_engine(Settings().database_url)
+    try:
+        label_job(engine, job_id)
+    finally:
+        engine.dispose()
+
+
 if __name__ == "__main__":
     app()

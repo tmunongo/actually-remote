@@ -1,0 +1,640 @@
+{
+  "binary_observations": 1279,
+  "brier_score": 0.0049555694215481965,
+  "by_audience": {
+    "BR": {
+      "confirmed": 6,
+      "correct": 6
+    },
+    "DE": {
+      "confirmed": 11,
+      "correct": 10
+    },
+    "GB": {
+      "confirmed": 21,
+      "correct": 21
+    },
+    "IN": {
+      "confirmed": 12,
+      "correct": 11
+    },
+    "KE": {
+      "confirmed": 7,
+      "correct": 7
+    },
+    "NG": {
+      "confirmed": 7,
+      "correct": 7
+    },
+    "US": {
+      "confirmed": 75,
+      "correct": 73
+    },
+    "ZW": {
+      "confirmed": 7,
+      "correct": 7
+    },
+    "ZW+auth": {
+      "confirmed": 91,
+      "correct": 89
+    }
+  },
+  "confirmed_correct": 231,
+  "confirmed_precision": 0.9746835443037974,
+  "confirmed_predictions": 237,
+  "jobs": 150,
+  "provenance": "Agent-reviewed development excerpts; not human-adjudicated or held-out calibration.",
+  "reliability": [
+    {
+      "decile": "0.0\u20130.1",
+      "mean_prediction": 0.029940776008109644,
+      "n": 1044,
+      "observed_fraction": 0.0028735632183908046
+    },
+    {
+      "decile": "0.1\u20130.2",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.2\u20130.3",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.3\u20130.4",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.4\u20130.5",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.5\u20130.6",
+      "mean_prediction": 0.5,
+      "n": 2,
+      "observed_fraction": 0.0
+    },
+    {
+      "decile": "0.6\u20130.7",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.7\u20130.8",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.8\u20130.9",
+      "mean_prediction": null,
+      "n": 0,
+      "observed_fraction": null
+    },
+    {
+      "decile": "0.9\u20131.0",
+      "mean_prediction": 0.97,
+      "n": 233,
+      "observed_fraction": 0.9914163090128756
+    }
+  ],
+  "scope_accuracy": 0.94,
+  "scope_errors": [
+    {
+      "expected": {
+        "countries": [
+          "IN"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 4652,
+      "predicted": {
+        "countries": [],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "unknown",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "GB"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 3329,
+      "predicted": {
+        "countries": [
+          "AD",
+          "AL",
+          "AT",
+          "AX",
+          "BA",
+          "BE",
+          "BG",
+          "BY",
+          "CH",
+          "CZ",
+          "DE",
+          "DK",
+          "EE",
+          "ES",
+          "FI",
+          "FO",
+          "FR",
+          "GB",
+          "GG",
+          "GI",
+          "GR",
+          "HR",
+          "HU",
+          "IE",
+          "IM",
+          "IS",
+          "IT",
+          "JE",
+          "LI",
+          "LT",
+          "LU",
+          "LV",
+          "MC",
+          "MD",
+          "ME",
+          "MK",
+          "MT",
+          "NL",
+          "NO",
+          "PL",
+          "PT",
+          "RO",
+          "RS",
+          "RU",
+          "SE",
+          "SI",
+          "SJ",
+          "SK",
+          "SM",
+          "UA",
+          "VA"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "AD",
+          "AL",
+          "AT",
+          "AX",
+          "BA",
+          "BE",
+          "BG",
+          "BY",
+          "CH",
+          "CZ",
+          "DE",
+          "DK",
+          "EE",
+          "ES",
+          "FI",
+          "FO",
+          "FR",
+          "GB",
+          "GG",
+          "GI",
+          "GR",
+          "HR",
+          "HU",
+          "IE",
+          "IM",
+          "IS",
+          "IT",
+          "JE",
+          "LI",
+          "LT",
+          "LU",
+          "LV",
+          "MC",
+          "MD",
+          "ME",
+          "MK",
+          "MT",
+          "NL",
+          "NO",
+          "PL",
+          "PT",
+          "RO",
+          "RS",
+          "RU",
+          "SE",
+          "SI",
+          "SJ",
+          "SK",
+          "SM",
+          "UA",
+          "VA"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "regions",
+        "regions": [
+          "EUROPE"
+        ],
+        "requires_work_authorization": null,
+        "timezone_approximate": true,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 3627,
+      "predicted": {
+        "countries": [
+          "AD",
+          "AG",
+          "AI",
+          "AL",
+          "AR",
+          "AT",
+          "AW",
+          "AX",
+          "BA",
+          "BB",
+          "BE",
+          "BG",
+          "BL",
+          "BM",
+          "BO",
+          "BQ",
+          "BR",
+          "BS",
+          "BV",
+          "BY",
+          "BZ",
+          "CA",
+          "CH",
+          "CL",
+          "CO",
+          "CR",
+          "CU",
+          "CW",
+          "CZ",
+          "DE",
+          "DK",
+          "DM",
+          "DO",
+          "EC",
+          "EE",
+          "ES",
+          "FI",
+          "FK",
+          "FO",
+          "FR",
+          "GB",
+          "GD",
+          "GF",
+          "GG",
+          "GI",
+          "GL",
+          "GP",
+          "GR",
+          "GS",
+          "GT",
+          "GY",
+          "HN",
+          "HR",
+          "HT",
+          "HU",
+          "IE",
+          "IM",
+          "IS",
+          "IT",
+          "JE",
+          "JM",
+          "KN",
+          "KY",
+          "LC",
+          "LI",
+          "LT",
+          "LU",
+          "LV",
+          "MC",
+          "MD",
+          "ME",
+          "MF",
+          "MK",
+          "MQ",
+          "MS",
+          "MT",
+          "MX",
+          "NI",
+          "NL",
+          "NO",
+          "PA",
+          "PE",
+          "PL",
+          "PM",
+          "PR",
+          "PT",
+          "PY",
+          "RO",
+          "RS",
+          "RU",
+          "SE",
+          "SI",
+          "SJ",
+          "SK",
+          "SM",
+          "SR",
+          "SV",
+          "SX",
+          "TC",
+          "TT",
+          "UA",
+          "US",
+          "UY",
+          "VA",
+          "VC",
+          "VE",
+          "VG",
+          "VI"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "regions",
+        "regions": [
+          "EUROPE"
+        ],
+        "requires_work_authorization": null,
+        "timezone_approximate": true,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": true,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 2012,
+      "predicted": {
+        "countries": [
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "SG"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 4170,
+      "predicted": {
+        "countries": [
+          "AF",
+          "AS",
+          "AU",
+          "BD",
+          "BN",
+          "BT",
+          "CC",
+          "CK",
+          "CN",
+          "CX",
+          "FJ",
+          "FM",
+          "GU",
+          "HK",
+          "HM",
+          "ID",
+          "IN",
+          "JP",
+          "KG",
+          "KH",
+          "KI",
+          "KP",
+          "KR",
+          "KZ",
+          "LA",
+          "LK",
+          "MH",
+          "MM",
+          "MN",
+          "MO",
+          "MP",
+          "MV",
+          "MY",
+          "NC",
+          "NF",
+          "NP",
+          "NR",
+          "NU",
+          "NZ",
+          "PF",
+          "PG",
+          "PH",
+          "PK",
+          "PN",
+          "PW",
+          "SB",
+          "SG",
+          "TH",
+          "TJ",
+          "TK",
+          "TL",
+          "TM",
+          "TO",
+          "TV",
+          "UM",
+          "UZ",
+          "VN",
+          "VU",
+          "WF",
+          "WS"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "MX"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": true,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 4220,
+      "predicted": {
+        "countries": [
+          "MX"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 3160,
+      "predicted": {
+        "countries": [],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "unknown",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 4676,
+      "predicted": {
+        "countries": [
+          "JE",
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    },
+    {
+      "expected": {
+        "countries": [
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": true,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      },
+      "id": 3704,
+      "predicted": {
+        "countries": [
+          "US"
+        ],
+        "excluded_countries": [],
+        "hiring_mode": "unknown",
+        "kind": "countries",
+        "regions": [],
+        "requires_work_authorization": null,
+        "timezone_approximate": false,
+        "utc_offset_max": null,
+        "utc_offset_min": null
+      }
+    }
+  ]
+}

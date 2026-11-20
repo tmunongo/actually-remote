@@ -1,0 +1,6 @@
+{
+  "scope_accuracy": 0.94,
+  "confirmed_predictions": 237,
+  "confirmed_precision": 0.9746835443037974,
+  "brier_score": 0.0049555694215481965
+}

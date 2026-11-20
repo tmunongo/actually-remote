@@ -5,11 +5,14 @@ from urllib.parse import urlencode
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from remotefit.domain.eligibility import Label
+
 
 class SearchParams(BaseModel):
     q: str = Field(default="", max_length=120)
     role: list[str] = Field(default_factory=list, max_length=30)
     seniority: list[str] = Field(default_factory=list, max_length=30)
+    label: list[Label] = Field(default_factory=list, max_length=5)
     source: str = Field(default="", max_length=40)
     scope: Literal["", "worldwide", "countries", "regions", "timezone", "unknown"] = ""
     workplace: Literal["any", "remote", "hybrid", "onsite", "unknown"] = "remote"
@@ -18,7 +21,7 @@ class SearchParams(BaseModel):
     currency: str = Field(default="", pattern=r"^([A-Z]{3})?$")
     days: Literal[0, 1, 7, 30, 90] = 0
     status: Literal["", "saved", "applied", "hidden"] = ""
-    sort: Literal["newest", "relevance", "salary"] = "newest"
+    sort: Literal["newest", "relevance", "salary", "eligibility"] = "newest"
     cursor: str = Field(default="", max_length=1024)
     selected: int | None = Field(default=None, ge=1)
     country: str = Field(default="", pattern=r"^([A-Z]{2})?$")

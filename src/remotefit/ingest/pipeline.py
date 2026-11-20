@@ -163,6 +163,9 @@ async def ingest(
                 stats["errors"].append(
                     {"board_id": snapshot.board.id, "error_type": type(exc).__name__}
                 )
+        from remotefit.services.assessment import reassess
+
+        stats["assessment"] = reassess(engine, source)
         if not stats["errors"]:
             stats["closed"] = catalog.close_absent(engine, applied, missing_threshold)
         completed = True

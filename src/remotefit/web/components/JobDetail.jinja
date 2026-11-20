@@ -5,7 +5,7 @@
     <h2>{{ job.title }}</h2><p>{{ job.location }} · {{ job.workplace | capitalize }}</p>
     <p class="detail-salary">{{ job.salary }}</p>
     {% if job.apply_url %}<p><a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">Apply on employer’s site <span class="sr-only">(opens a new tab)</span> ↗</a></p>{% endif %}
-    <section class="detail-scope"><h3>Location scope</h3><p class="scope-stamp"><span aria-hidden="true">□</span> {{ job.scope }}</p><p class="help">{% if job.scope_kind == 'unknown' %}Location eligibility has not been assessed. Check the employer’s requirements before applying.{% else %}This is the posting’s scope, not a guarantee that you can be hired.{% endif %}</p></section>
+    <Evidence job={{ job }} />
     {% if viewer.signed_in %}
     <form class="detail-state" method="post" action="{{ job.state_url }}" hx-post="{{ job.state_url }}" hx-target="{{ '#detail-panel' if standalone else '#workspace' }}" hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><input type="hidden" name="query_string" value="{{ query.pairs() | urlencode }}"><input type="hidden" name="view" value="{{ 'detail' if standalone else 'browse' }}">

@@ -243,3 +243,67 @@ roundtrips on 10k jobs; network/TLS and concurrent load are explicitly excluded.
 Keep the design review checklist in docs/p3-report.md with the milestone commit
 because this repository has no remote PR configured; do not publish a PR merely
 to manufacture that review artifact.
+
+## 0022 — Audience-independent assessments, approximate overlap and closed scopes
+
+Store scope, signals and international hiring probability without identity. Compute
+verdicts with Audience at read time. Exclusions override extra authorizations;
+known incompatible hiring modes cap probability below the Unclear threshold.
+A non-explicit probability above 90% remains Likely; Confirmed requires explicit
+permission, resolving the plan's otherwise unassigned high-probability case.
+
+Extend scope and both SQL projection tables with timezone_approximate. Unspecified
+overlap or “Europe timezones” never establishes an exact numeric resident interval.
+Such evidence caps a geographic yes at maybe; unknown numeric bounds remain
+maybe. Conflicting mandatory country constraints are intersected; an empty result
+falls back to unknown rather than inventing permission. Explicit role-level
+country alternatives can supersede a narrower primary board location; bare
+contradictory “US Only” fragments are treated as ambiguous. Salary and benefit
+country qualifiers cannot become role residence limits. Remote flags alone do
+not establish worldwide scope. Keep a small documented city alias list for ATS
+locations, with ambiguous bare Georgia/Congo deliberately unresolved.
+
+## 0023 — Human-selected inclusive default, preserved personal preferences
+
+The human selected four hours, all hiring modes, and restricted jobs visible but
+ranked low. New searches default to eligibility order; new accounts explicitly
+store default_min_label=restricted, meaning all labels. Existing profile rows
+retain their saved choice, and explicit URLs/saved searches control their own
+filters and sort. Keep the historical database server default (likely) for schema
+compatibility; application account creation and profile defaults explicitly write
+the new choice. This avoids rebuilding personal tables merely to change a default.
+Personal settings remain exclusively in database profiles.
+
+## 0024 — Append-only history, idempotence and shared SQL work
+
+Write each changed assessment, its signal ledger and current projection in one
+short transaction. Keep historical signals referenced by previous assessments.
+Canonical comparison skips unchanged work; configuration/reference-data digests
+are part of model_version and extractor versions identify code rules. Reassess
+and reparse perform no requests or liveness updates. Ingest assesses after
+successful snapshot writes and preserves the existing all-success closure rule.
+
+Materialize geographic match, probability and label as successive SQLite CTEs.
+Page sorting/filtering and batched count/facet aggregates reuse the same builder.
+This avoids repeatedly expanding country EXISTS predicates for every label/rank
+comparison. The initial 10k personalized workload exceeded 590ms; the measured
+replacement is under 100ms. Signed page cursors also bind the full Audience so a
+profile change cannot silently reuse a cursor from a different ordering.
+
+## 0025 — Independently reviewed development gold, explicit calibration limits
+
+The initial 150 cases are recorded real ATS excerpts, reviewed independently of
+extractor code by two research reviewers. Preserve quotes, labels, annotation
+notes and provenance. These are agent-reviewed development labels, not human
+adjudication, complete postings or held-out calibration. Rule development used
+this set. Geographic and source imbalance, and correlated audience evaluations,
+limit any generalization from its precision/Brier numbers. Freeze initial metrics
+and enforce regression bounds plus a minimum Confirmed support in pytest/CI;
+never rewrite truth from extractor output to make a metric pass. Human annotation
+is available through the scope-based CLI. UI percentages disclose their initial,
+unfitted nature. Outcomes and held-out calibration remain P8.
+
+UN M49 provides geographic reference sets, EU membership comes from official EU
+sources, and EMEA/APAC are documented project composites. South America is the
+M49 LATAM/Caribbean set minus Central America and Caribbean, not all LATAM.
+See docs/regions.md for memberships and ambiguity policy.

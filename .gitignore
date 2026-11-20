@@ -14,3 +14,5 @@ data/*
 .pyright/
 dist/
 *.egg-info/
+
+.hypothesis/

@@ -18,3 +18,10 @@ browser-check:
 
 benchmark:
     uv run python scripts/benchmark_search.py
+
+# Offline scope/verdict metrics and personalized 10k search performance.
+evaluate:
+    uv run remotefit report --output docs/eligibility-evaluation.json
+
+benchmark-eligibility:
+    uv run python scripts/benchmark_eligibility.py

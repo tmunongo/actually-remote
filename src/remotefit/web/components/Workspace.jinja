@@ -29,7 +29,7 @@
     </header>
     {% if browse.chips %}<ul class="filter-chips" aria-label="Active filters">{% for chip in browse.chips %}<li><a href="{{ chip.url }}" hx-get="{{ chip.url }}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">{{ chip.label }} <span aria-hidden="true">×</span><span class="sr-only"> — remove filter</span></a></li>{% endfor %}</ul>{% endif %}
     {% if browse.rows %}
-    <div class="ledger-head" aria-hidden="true"><span>Location scope / role</span><span>Location as posted</span><span>Salary / age / state</span></div>
+    <div class="ledger-head" aria-hidden="true"><span>Eligibility / role</span><span>Location as posted</span><span>Salary / age / state</span></div>
     <ol class="job-ledger" aria-label="Open jobs">
       {% for job in browse.rows %}<JobRow viewer={{ viewer }} job={{ job }} query={{ browse.query }} />{% endfor %}
     </ol>

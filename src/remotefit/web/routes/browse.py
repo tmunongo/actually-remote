@@ -8,7 +8,7 @@ from starlette.responses import RedirectResponse
 from remotefit.auth.models import User
 from remotefit.auth.security import client_ip
 from remotefit.services.catalog import SearchParams, parse_search
-from remotefit.web.deps import require_user
+from remotefit.web.deps import get_audience, require_user
 
 CurrentUser = Annotated[User, Depends(require_user)]
 router = APIRouter()
@@ -55,11 +55,15 @@ def browse(request: Request):
             and request.headers.get("HX-Target") == "detail-panel"
             and query.selected
         ):
-            detail = request.app.state.catalog.detail(query.selected, query, user_id=user_id)
+            detail = request.app.state.catalog.detail(
+                query.selected, query, user_id=user_id, audience=get_audience(request)
+            )
             return request.app.state.renderer.response(
                 request, "JobDetail", job=detail, query=query, standalone=False
             )
-        result = request.app.state.catalog.browse(query, user_id=user_id)
+        result = request.app.state.catalog.browse(
+            query, user_id=user_id, audience=get_audience(request)
+        )
     except PermissionError as exc:
         return problem(request, str(exc), 401)
     except (ValidationError, ValueError) as exc:
@@ -78,7 +82,9 @@ def detail(request: Request, job_id: int):
         query = query_from(request)
     except ValueError, ValidationError:
         return problem(request, "Check your search parameters.", 422)
-    job = request.app.state.catalog.detail(job_id, query, user_id=identity(request))
+    job = request.app.state.catalog.detail(
+        job_id, query, user_id=identity(request), audience=get_audience(request)
+    )
     if job is None:
         return problem(
             request, "This job is no longer available. Return to the current listings.", 404
@@ -97,7 +103,7 @@ async def set_state(request: Request, job_id: int, user: CurrentUser):
     form = await request.form()
     try:
         query = parse_search(QueryParams(str(form.get("query_string", ""))))
-        request.app.state.catalog.validate_page(query, user.id)
+        request.app.state.catalog.validate_page(query, user.id, get_audience(request))
         if "status" not in form:
             raise ValueError("Choose a job state")
         status = str(form["status"])
@@ -114,14 +120,18 @@ async def set_state(request: Request, job_id: int, user: CurrentUser):
             status_code=303,
         )
     if standalone:
-        job = request.app.state.catalog.detail(job_id, query, user_id=user.id)
+        job = request.app.state.catalog.detail(
+            job_id, query, user_id=user.id, audience=get_audience(request)
+        )
         return request.app.state.renderer.response(
             request, "JobDetail", job=job, query=query, standalone=True
         )
     return request.app.state.renderer.response(
         request,
         "WorkspaceFragment",
-        browse=request.app.state.catalog.browse(query, user_id=user.id),
+        browse=request.app.state.catalog.browse(
+            query, user_id=user.id, audience=get_audience(request)
+        ),
     )
 
 

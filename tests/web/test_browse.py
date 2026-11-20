@@ -576,3 +576,123 @@ def test_country_picker_preserves_search_and_signed_in_setup_uses_profile(site):
     sign_in(app, client)
     assert "Add your country in your profile" in client.get("/?workplace=remote").text
     assert 'id="country-picker"' not in client.get("/?workplace=remote").text
+
+
+def assess_browse_fixture(app):
+    from remotefit.domain.eligibility import Assessment, EligibilityScope, Signal
+    from remotefit.store.assessments import save
+
+    for job_id, scope, quote in [
+        (1, EligibilityScope(kind="countries", countries=frozenset({"US"})), "US only"),
+        (2, EligibilityScope(kind="worldwide"), 'Worldwide <img src=x onerror="alert(1)">'),
+    ]:
+        save(
+            app.state.engine,
+            job_id,
+            Assessment(
+                explicit=True,
+                scope=scope,
+                signals=[
+                    Signal(
+                        kind="geography",
+                        polarity=1,
+                        weight=3,
+                        snippet=quote,
+                        source_url="javascript:alert(1)",
+                        extractor="fixture",
+                    )
+                ],
+            ),
+        )
+
+
+def test_personal_verdicts_filters_evidence_and_anonymous_scope(site):
+    app, client = site
+    assess_browse_fixture(app)
+    plain = client.get("/jobs/1")
+    assert "Country limits" in plain.text and "Restricted 3%" not in plain.text
+    zw = client.get("/jobs/1?country=ZW")
+    assert "Restricted 3%" in zw.text
+    us = client.get("/jobs/1?country=US")
+    assert "Confirmed 97%" in us.text
+    filtered = client.get("/?country=ZW&label=confirmed&sort=eligibility")
+    rows = LexborHTMLParser(filtered.text).css("[data-job-row]")
+    assert [r.attributes["data-job-row"] for r in rows] == ["2"]
+    all_rows = LexborHTMLParser(client.get("/?country=ZW&sort=eligibility").text).css(
+        "[data-job-row]"
+    )
+    assert all_rows[0].attributes["data-job-row"] == "2"
+    assert all_rows[-1].attributes["data-job-row"] == "1"
+    detail = client.get("/jobs/2?country=ZW")
+    dom = LexborHTMLParser(detail.text)
+    assert dom.css_first("#evidence") is not None
+    assert not dom.css("#evidence img")
+    assert not dom.css("#evidence a[href^='javascript:']")
+    assert "No evidence found" in client.get("/jobs/10?country=ZW").text
+    fragment = client.get(
+        "/?country=ZW&sort=eligibility&selected=1",
+        headers={"HX-Request": "true", "HX-Target": "detail-panel"},
+    )
+    assert "Restricted 3%" in fragment.text and "<!doctype" not in fragment.text.lower()
+
+
+def test_saved_profile_authorizations_override_country_query(site):
+    from remotefit.store.models import profiles
+
+    app, client = site
+    assess_browse_fixture(app)
+    user = sign_in(app, client).user
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(profiles)
+            .where(profiles.c.user_id == user.id)
+            .values(
+                resident_country="ZW", timezone="Africa/Harare", work_authorizations_json='["US"]'
+            )
+        )
+    result = client.get("/jobs/1?country=IN")
+    assert "Confirmed 97%" in result.text
+    assert app.state.catalog.initial(user.id).label == []
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(profiles).where(profiles.c.user_id == user.id).values(default_min_label="likely")
+        )
+    assert app.state.catalog.initial(user.id).label == ["confirmed", "likely"]
+
+
+def test_personalized_pagination_cannot_reuse_another_audience_cursor(site):
+    from starlette.datastructures import QueryParams
+
+    from remotefit.services.catalog import parse_search
+    from remotefit.services.evaluation import reference_audiences
+
+    app, _ = site
+    # Broad synthetic sample to exercise an eligibility rank tie over a page boundary.
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            jobs.insert(),
+            [
+                dict(
+                    id=n,
+                    company_id=1,
+                    source="lever",
+                    external_id=str(n),
+                    url="https://example.org",
+                    title="Engineer",
+                    workplace_type="remote",
+                    first_seen_at="now",
+                    last_seen_at="now",
+                    content_hash=str(n),
+                )
+                for n in range(20, 60)
+            ],
+        )
+    audience = reference_audiences()[0]
+    query = SearchParams(sort="eligibility", country="ZW")
+    page = app.state.catalog.browse(query, user_id=None, audience=audience)
+    ids = {job.id for job in page.rows}
+    next_query = parse_search(QueryParams(urlsplit(page.next_url).query))
+    second = app.state.catalog.browse(next_query, user_id=None, audience=audience)
+    assert ids.isdisjoint({job.id for job in second.rows})
+    with pytest.raises(ValueError, match="page link"):
+        app.state.catalog.browse(next_query, user_id=None, audience=reference_audiences()[-1])

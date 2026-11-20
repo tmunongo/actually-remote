@@ -1,0 +1,3 @@
+{#def job #}
+{#css EligibilityMark.css #}
+<a class="eligibility-mark eligibility-{{ job.eligibility_label or 'unclear' }}" href="{{ job.detail_url }}#evidence"><span aria-hidden="true">{{ job.eligibility_glyph }}</span> {{ job.eligibility_text or job.scope }}</a>

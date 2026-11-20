@@ -1,0 +1,10 @@
+@layer components {
+  .eligibility-mark { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .eligibility-confirmed { color: light-dark(#245c35, #a3d4a3); }
+  .eligibility-likely { color: light-dark(#17595a, #94cbc5); }
+  .eligibility-unclear { color: light-dark(#615b50, #d0c6b5); }
+  .eligibility-unlikely, .eligibility-restricted { color: light-dark(#983b2a, #f3af99); }
+  .evidence-ledger { padding-left: 1.3rem; }
+  .evidence-ledger li { border-top: 1px solid var(--rule); padding-block: .5rem; }
+  .evidence-ledger blockquote { margin: .5rem 0; overflow-wrap: anywhere; }
+}

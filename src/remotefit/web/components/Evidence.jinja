@@ -1,0 +1,8 @@
+{#def job #}
+<section id="evidence" class="evidence-panel" aria-label="Eligibility evidence">
+  <h3>Eligibility and why</h3>
+  <p><EligibilityMark job={{ job }} /></p>
+  {% if job.eligibility_explanation %}<p>{{ job.eligibility_explanation }}</p>{% else %}<p>Pick your country to see a personal estimate.</p>{% endif %}
+  <p class="help">Estimates are not hiring guarantees. Percentages use transparent rules and initial weights; they are not yet calibrated for your country.</p>
+  {% if job.evidence %}<ol class="evidence-ledger">{% for signal in job.evidence %}<li><p><strong>{{ signal.kind | capitalize }}</strong> · weight {{ signal.weight }}</p><blockquote>{{ signal.snippet }}</blockquote><p class="help">{{ signal.extractor }} v{{ signal.version }}{% if signal.url %} · <a href="{{ signal.url }}" rel="noopener noreferrer" target="_blank">Source <span class="sr-only">(opens a new tab)</span></a>{% endif %}</p></li>{% endfor %}</ol>{% else %}<p>No evidence found. Check the employer’s requirements before applying.</p>{% endif %}
+</section>

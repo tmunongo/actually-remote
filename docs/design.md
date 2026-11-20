@@ -136,3 +136,15 @@ components. Workspace.css is colocated with the workspace; keyboard behavior is
 a single external 68-line file. Scope remains descriptive until P4. The phase
 report contains the completed design checklist and actual browser/accessibility
 measurements; the list and country setup follow the same tokens in both themes.
+
+## P4 eligibility components
+
+EligibilityMark renders a glyph, label and optional rule probability as an evidence
+link: ■ Confirmed, ◧ Likely, □ Unclear, △ Unlikely, ⊠ Restricted. Without an Audience
+it shows scope only. Evidence provides escaped verbatim quotes, source links,
+weights and extractor versions, plus an explicit no-evidence explanation where
+needed. The first filter group contains all five label counts and supports repeated
+label query parameters. Eligibility sort ranks restricted jobs last, preserving
+native forms and full-page evidence links without JavaScript. Colors use separate
+AA-readable green, petrol, warm grey and brick tokens for light/dark themes; the
+glyph and label carry meaning independently of color. No inline CSS or scripts.

@@ -34,7 +34,7 @@ limits. **P2 complete:** magic links, Mailtrap-compatible SMTP, secure sessions,
 profiles/Audience, country selection, export/deletion and admin/cleanup commands.
 **P3 complete:** URL-driven search, filters, detail pane, triage, notes and saved
 searches. Search and accessibility evidence is in [P3 acceptance](docs/p3-report.md).
-Eligibility inference remains P4.
+P4 adds per-viewer inference and quoted evidence; see [P4 acceptance](docs/p4-report.md).
 See [implementation status](docs/implementation.md) and [decisions](docs/decisions.md).
 Do not deploy this scaffold as the public product.
 
@@ -78,3 +78,17 @@ all active search state is in the URL. Detail offers Save/Applied/Hide and priva
 notes after sign-in. `/searches` manages saved searches. Press `?` for shortcuts.
 Additional checks: `just browser-check` (local Chrome/Playwright) and
 `just benchmark` (isolated 10k-job search fixture).
+
+P4 adds audience-specific eligibility, quoted evidence, label filters and an
+inclusive eligibility-ranked default. Your existing profile preference still
+controls the lowest label for a fresh search; select **Restricted** to include all.
+
+```sh
+uv run remotefit reassess --all
+uv run remotefit label --job-id 123
+just evaluate
+just benchmark-eligibility
+```
+
+Reassessment uses stored ATS data and makes no requests. See
+[the P4 report](docs/p4-report.md) for development-set metrics and their limits.

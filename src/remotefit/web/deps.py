@@ -23,9 +23,12 @@ def require_admin(request: Request) -> User:
 
 
 def get_audience(request: Request) -> Audience | None:
+    if hasattr(request.state, "audience"):
+        return request.state.audience
     user = get_current_user(request)
     if isinstance(user, User):
-        return audience(request.app.state.profiles.get(user.id))
+        request.state.audience = audience(request.app.state.profiles.get(user.id))
+        return request.state.audience
     country = request.query_params.get("country", request.cookies.get("country", "")).upper()
     if country and country not in COUNTRIES:
         raise HTTPException(400, "Choose a valid country")

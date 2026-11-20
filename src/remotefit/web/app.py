@@ -15,6 +15,7 @@ from remotefit.auth.rate_limit import MemoryRateLimiter
 from remotefit.auth.repository import AuthStore
 from remotefit.auth.security import SecurityMiddleware, check_csrf
 from remotefit.services.catalog import CatalogService
+from remotefit.services.eligibility_config import load_policy
 from remotefit.services.profiles import ProfileService
 from remotefit.settings import Settings
 from remotefit.store.database import build_engine
@@ -65,7 +66,7 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     )
     app.state.renderer = Renderer()
     app.state.catalog = CatalogService(
-        SQLiteSearchIndex(app.state.engine),
+        SQLiteSearchIndex(app.state.engine, load_policy()),
         PersonalStore(app.state.engine),
         settings.secret_key.get_secret_value(),
     )

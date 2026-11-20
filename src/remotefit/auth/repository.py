@@ -86,7 +86,7 @@ class AuthStore:
             )
             conn.execute(
                 sqlite_insert(profiles)
-                .values(user_id=user_id, updated_at=instant())
+                .values(user_id=user_id, updated_at=instant(), default_min_label="restricted")
                 .on_conflict_do_nothing()
             )
             if old_session:

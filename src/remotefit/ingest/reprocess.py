@@ -44,4 +44,7 @@ def reparse(engine: Engine, source: str) -> int:
         with engine.begin() as conn:
             conn.execute(update(jobs).where(jobs.c.id == job).values(**record.model_dump()))
         count += 1
+    from remotefit.services.assessment import reassess
+
+    reassess(engine, source)
     return count
