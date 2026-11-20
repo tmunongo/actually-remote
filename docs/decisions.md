@@ -115,3 +115,12 @@ counters, discards raw data or prevents offline reparse. A successful fetch
 clears the hint. Ingest selects due boards; reparse deliberately selects all
 unsuppressed boards, regardless of their next network retry. Failed candidate
 boards remain documented rather than being deleted to make the run look clean.
+
+## 0011 — Python 3.15 minimum
+
+The human requires Python 3.15 or newer. Set requires-python to >=3.15, pin local
+uv development to the 3.15 series, and align Ruff/Pyright targets with 3.15.
+Regenerate the uv lockfile and recreate the environment using Python 3.15.2.
+`just check` passes lint, formatting, type checking and all 64 tests under that
+interpreter. Earlier reports mentioning Python 3.12 describe historical runs,
+not the current supported runtime.

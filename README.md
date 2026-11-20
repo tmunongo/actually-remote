@@ -6,7 +6,7 @@ Python package and operational CLI: `remotefit`.
 
 ## Development
 
-Python 3.12+, [uv](https://docs.astral.sh/uv/), no Node build step.
+Python 3.15+, [uv](https://docs.astral.sh/uv/), no Node build step.
 
 ```sh
 uv sync
