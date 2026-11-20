@@ -9,7 +9,7 @@ small vanilla JS file. Personal settings belong only in database profiles.
 | --- | --- | --- |
 | P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Complete: installed CLI and all checks pass |
 | P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Complete: 4,779 jobs / 51 companies, 64 tests; see ingestion-report.md |
-| P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Not started |
+| P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Design recorded; awaiting P2 sign-in/provider choices |
 | P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Not started |
 | P4 | Scope/evidence/projections, Python/SQL parity, 150 true-scope gold jobs, Confirmed precision >=90%, reliability report | Not started |
 | P5 | Public readiness: deployment, encrypted backup/restore drill, policy pages, source policy enforcement, admin, safe import, load/security checks | Not started |
