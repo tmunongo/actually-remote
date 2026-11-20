@@ -22,6 +22,7 @@ from tenacity import (
 
 from remotefit.domain.jobs import Board, JobRecord, RawJob
 from remotefit.ingest.adapters import ADAPTERS
+from remotefit.ops.writer import exclusive_catalog
 from remotefit.store import catalog
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -97,6 +98,7 @@ class Fetcher:
         raise RuntimeError("Retry loop produced no response")
 
 
+@exclusive_catalog
 async def ingest(
     engine: Engine,
     *,

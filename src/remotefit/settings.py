@@ -1,9 +1,11 @@
 """Environment-only operational settings; personal preferences belong in profiles."""
 
+import ipaddress
+from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +32,22 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = Field(default=None, alias="SMTP_PASSWORD")
     mail_from: str | None = Field(default=None, alias="MAIL_FROM")
 
+    public_job_indexing: bool = Field(default=True, alias="PUBLIC_JOB_INDEXING")
+    contact_email: EmailStr | None = Field(default=None, alias="CONTACT_EMAIL")
+    backup_key: SecretStr | None = Field(default=None, alias="BACKUP_KEY")
+    backup_directory: Path = Field(default=Path("data/backups"), alias="BACKUP_DIRECTORY")
+    ingest_interval_hours: int = Field(default=8, ge=6, le=12, alias="INGEST_INTERVAL_HOURS")
+
+    @field_validator("trusted_proxy_ips")
+    @classmethod
+    def exact_proxy_addresses(cls, values: list[str]) -> list[str]:
+        try:
+            return list(dict.fromkeys(str(ipaddress.ip_address(value)) for value in values))
+        except ValueError:
+            raise ValueError(
+                "TRUSTED_PROXY_IPS accepts exact IP addresses, never wildcards or networks"
+            ) from None
+
     @model_validator(mode="after")
     def validate_deployment(self) -> Self:
         if not self.database_url.startswith("sqlite:///"):
@@ -37,8 +55,14 @@ class Settings(BaseSettings):
         if self.mailer_backend == "smtp" and (not self.smtp_host or not self.mail_from):
             raise ValueError("SMTP requires SMTP_HOST and MAIL_FROM")
         if self.environment == "prod":
+            if (self.smtp_host or "").casefold() == "sandbox.smtp.mailtrap.io":
+                raise ValueError("Production requires Mailtrap live sending, not the sandbox inbox")
+            if not self.contact_email:
+                raise ValueError("Production requires a public CONTACT_EMAIL for privacy/takedowns")
             secret = self.secret_key.get_secret_value()
-            if len(secret) < 32 or secret.lower().startswith(("dev", "change", "default")):
+            if len(secret) < 32 or secret.lower().startswith(
+                ("dev", "change", "default", "replace")
+            ):
                 raise ValueError(
                     "Production requires a non-default SECRET_KEY of at least 32 chars"
                 )

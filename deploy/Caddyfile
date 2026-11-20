@@ -1,0 +1,12 @@
+{
+    # No persisted proxy logs: request URIs contain magic-link tokens.
+    log {
+        output discard
+    }
+}
+{$PUBLIC_DOMAIN} {
+    request_body {
+        max_size 64KB
+    }
+    reverse_proxy web:8000
+}

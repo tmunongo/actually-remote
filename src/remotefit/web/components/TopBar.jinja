@@ -11,6 +11,7 @@
   <nav aria-label="Account">
     {% if viewer.signed_in %}
     <a href="/profile">Your profile</a>
+    <a href="/import">Import</a>
     {% if viewer.is_admin %}<a href="/admin">Admin</a>{% endif %}
     <form action="/logout" method="post">
       <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">

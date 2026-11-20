@@ -12,6 +12,7 @@ def production(monkeypatch):
         "MAILER_BACKEND": "smtp",
         "SMTP_HOST": "smtp.example.org",
         "MAIL_FROM": "signin@example.org",
+        "CONTACT_EMAIL": "contact@example.org",
     }
     for key, value in values.items():
         monkeypatch.setenv(key, value)
@@ -56,5 +57,25 @@ def test_unsafe_production_refuses_start(monkeypatch, key, value):
 def test_prod_without_a_secret_refuses_start(monkeypatch):
     production(monkeypatch)
     monkeypatch.delenv("SECRET_KEY")
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.parametrize("value", [["*"], ["0.0.0.0/0"], ["172.18.0.0/16"], ["proxy.example.org"]])
+def test_proxy_trust_cannot_be_wildcard_network_or_hostname(value):
+    with pytest.raises(ValidationError):
+        Settings(TRUSTED_PROXY_IPS=value)
+
+
+def test_production_contact_is_required(monkeypatch):
+    production(monkeypatch)
+    monkeypatch.delenv("CONTACT_EMAIL")
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_mailtrap_sandbox_cannot_be_a_production_signin_provider(monkeypatch):
+    production(monkeypatch)
+    monkeypatch.setenv("SMTP_HOST", "sandbox.smtp.mailtrap.io")
     with pytest.raises(ValidationError):
         Settings()

@@ -1,0 +1,16 @@
+{#def viewer, countries, health, message #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Source health">
+  <section class="page-column"><p class="eyebrow">Administration</p><h1>Source health</h1>
+    <p>{{ health.open_jobs }} open jobs · {{ health.stale_boards }} boards unverified in 24 hours</p>
+    <p>{{ health.failures_24h }} failed / {{ health.runs_24h }} runs in 24 hours. Missing evidence: {{ health.no_evidence_percent }}%. Companies without ATS: {{ health.companies_without_ats_percent }}%.</p>
+    <h2>Boards</h2><ul>{% for board in health.boards %}<li>{{ board.name }} · {{ board.ats }} / {{ board.board_token }} · {{ board.status }} · last OK {{ board.last_ok_at or 'never' }}</li>{% endfor %}</ul>
+    <h2>Recent runs</h2><ul>{% for run in health.runs %}<li>{{ run.source }} · {{ run.started_at }} · {{ run.status }}{% if run.error %} · {{ run.error }}{% endif %}</li>{% endfor %}</ul>
+    <h2>Suppress a listing or company</h2><p>Suppression removes the entry immediately and survives ingestion. Company suppression removes all its jobs.</p>
+    <form method="post" action="/admin/suppress"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+      <label for="subject">Entry type</label><select id="subject" name="subject"><option value="job">Job</option><option value="company">Company</option></select>
+      <label for="subject-id">Catalog ID</label><input id="subject-id" name="subject_id" type="number" min="1" required>
+      <label for="reason">Reason</label><textarea id="reason" name="reason" maxlength="500" required></textarea>
+      <button>Suppress entry</button>
+    </form>
+  </section>
+</BaseLayout>

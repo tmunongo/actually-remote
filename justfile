@@ -25,3 +25,17 @@ evaluate:
 
 benchmark-eligibility:
     uv run python scripts/benchmark_eligibility.py
+
+# P5 verification uses only synthetic data; Docker/Kamal stay local.
+restore-drill:
+    uv run python scripts/restore_drill.py
+
+load-check:
+    uv run python scripts/load_check.py
+
+deploy-check:
+    uv run python scripts/check_deploy.py
+
+container-check:
+    docker build -t actually-remote:p5 .
+    uv run python scripts/container_smoke.py

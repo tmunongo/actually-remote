@@ -2,12 +2,15 @@
 
 import ipaddress
 import logging
+import re
 import secrets
+import time
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from itsdangerous import BadSignature
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import PlainTextResponse
 
 COOKIE = "__Host-remotefit"
@@ -82,16 +85,40 @@ async def check_csrf(request: Request) -> None:
 
 class SecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        request_id = secrets.token_hex(8)
+        started = time.perf_counter()
         try:
             response = await self.handle_request(request, call_next)
         except Exception as exc:
             logging.getLogger("remotefit.web").error(
-                "request_failed", extra={"error_type": type(exc).__name__}
+                "request_failed", extra={"error_type": type(exc).__name__, "request_id": request_id}
             )
             response = PlainTextResponse("Something went wrong. Please try again.", status_code=500)
         for name, value in HEADERS.items():
             response.headers[name] = value
         response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Request-ID"] = request_id
+        if (
+            request.app.state.settings.public_job_indexing
+            and request.method == "GET"
+            and response.status_code == 200
+            and re.fullmatch(r"/jobs/[1-9][0-9]*", request.url.path)
+            and not request.url.query
+            and not request.state.auth
+            and not request.cookies.get("country")
+        ):
+            response.headers["X-Robots-Tag"] = "index, follow"
+        route = request.scope.get("route")
+        logging.getLogger("remotefit.web").info(
+            "request_completed",
+            extra={
+                "request_id": request_id,
+                "route": getattr(route, "path", "unmatched"),
+                "method": request.method,
+                "status": response.status_code,
+                "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
         if request.url.path.startswith("/signin"):
             response.headers["Referrer-Policy"] = "strict-origin"
         return response
@@ -136,3 +163,12 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                     path="/",
                 )
         return response
+
+
+class HealthTrustedHostMiddleware(TrustedHostMiddleware):
+    async def __call__(self, scope, receive, send):
+        # Health contains only readiness status. Container probes use an internal
+        # Host value; every actual app route still enforces the public hostname.
+        if scope.get("type") == "http" and scope.get("path") == "/healthz":
+            return await self.app(scope, receive, send)
+        return await super().__call__(scope, receive, send)

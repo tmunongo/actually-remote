@@ -153,5 +153,98 @@ def label_command(job_id: int | None = None) -> None:
         engine.dispose()
 
 
+@app.command("backup")
+def backup_command() -> None:
+    """Make an encrypted online SQLite backup; BACKUP_KEY never appears in arguments."""
+    from remotefit.ops.backup import backup, prune
+
+    settings = Settings()
+    if not settings.backup_key:
+        raise typer.BadParameter("Set BACKUP_KEY to a separate 32-byte base64 key")
+    try:
+        archive = backup(
+            settings.database_url, settings.backup_directory, settings.backup_key.get_secret_value()
+        )
+        prune(settings.backup_directory)
+        typer.echo(f"Encrypted backup created: {archive.name}")
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+
+@app.command("restore")
+def restore_command(archive: Path, destination: Path) -> None:
+    """Restore into a NEW file; never overwrite the active database."""
+    from remotefit.ops.backup import restore
+
+    settings = Settings()
+    if not settings.backup_key:
+        raise typer.BadParameter("Set BACKUP_KEY before restoring")
+    try:
+        restore(archive, destination, settings.backup_key.get_secret_value())
+        typer.echo("Restored a new database; all sessions and sign-in tokens revoked.")
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+
+@app.command("import-url")
+def import_url_command(url: str, user_id: int) -> None:
+    """Verify a recognized ATS URL on behalf of an existing account."""
+    from sqlalchemy import select
+
+    from remotefit.auth.rate_limit import MemoryRateLimiter
+    from remotefit.services.importing import ImportService
+    from remotefit.store.models import users
+
+    settings = Settings()
+    engine = build_engine(settings.database_url)
+    try:
+        with engine.connect() as conn:
+            if (
+                conn.execute(
+                    select(users.c.id).where(users.c.id == user_id, users.c.status == "active")
+                ).scalar_one_or_none()
+                is None
+            ):
+                raise typer.BadParameter("Choose an existing active user ID")
+        service = ImportService(
+            engine,
+            MemoryRateLimiter(settings.secret_key.get_secret_value()),
+            f"ActuallyRemote/0.1 (+{settings.base_url}/contact)",
+        )
+        typer.echo(json.dumps(asyncio.run(service.import_url(user_id, url)), sort_keys=True))
+    finally:
+        engine.dispose()
+
+
+@app.command("worker")
+def worker_command(role: str = "ingest", once: bool = False) -> None:
+    """Run the single-writer ingestion timer or daily encrypted backup timer."""
+    from remotefit.ops.worker import run
+
+    if role not in {"ingest", "backup"}:
+        raise typer.BadParameter("Role must be ingest or backup")
+    run(role, once=once)
+
+
+@app.command("production-serve")
+def production_serve() -> None:
+    """One Uvicorn worker; exact trusted proxy IPs, no raw request-line logs."""
+    import uvicorn
+
+    settings = Settings()
+    if settings.environment != "prod":
+        raise typer.BadParameter("production-serve requires REMOTEFIT_ENV=prod; use serve locally")
+    uvicorn.run(
+        "remotefit.web.app:create_app",
+        factory=True,
+        host="0.0.0.0",
+        port=8000,
+        workers=1,
+        proxy_headers=True,
+        forwarded_allow_ips=settings.trusted_proxy_ips,
+        access_log=False,
+    )
+
+
 if __name__ == "__main__":
     app()

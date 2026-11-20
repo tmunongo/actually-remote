@@ -1,0 +1,7 @@
+{#def viewer, countries, message, error #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Import a job">
+  <section class="page-column"><p class="eyebrow">Employer-direct</p><h1>Import an ATS job</h1><p>Paste a job or board URL from Greenhouse, Lever or Ashby. We verify the employer’s current board before adding jobs. Up to 10 imports per day.</p>
+    {% if message %}<p role="status">{{ message }}</p>{% endif %}{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/import"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><label for="job-url">Employer ATS URL</label><input id="job-url" name="url" type="url" required maxlength="2048" placeholder="https://jobs.lever.co/company/job-id"><button>Verify and import</button></form>
+  </section>
+</BaseLayout>

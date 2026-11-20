@@ -1,0 +1,17 @@
+{
+  "status": "passed",
+  "python": "3.15.2",
+  "architecture": "aarch64",
+  "non_root": true,
+  "read_only_image": true,
+  "local_https": true,
+  "production_startup_and_migration": true,
+  "magic_link_post_and_secure_cookie": true,
+  "admin_and_takedown": true,
+  "public_and_personal_indexing": true,
+  "policy_pages_csp_and_assets": true,
+  "authenticated_export": true,
+  "token_email_log_privacy": true,
+  "proxy_logs_disabled": true,
+  "method": "Ephemeral containers, isolated network/volumes, internal local CA, synthetic account only. No real .env, SMTP, public DNS or live deployment."
+}

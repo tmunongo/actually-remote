@@ -63,3 +63,13 @@ def test_label_and_reassessment_are_offline_and_scope_based(tmp_path, monkeypatc
     assert json.loads(second.output)["changed"] == 0
     assert runner.invoke(app, ["reassess"]).exit_code != 0
     engine.dispose()
+
+
+def test_production_server_refuses_development_settings(monkeypatch):
+    def must_not_bind(*args, **kwargs):
+        raise AssertionError("Production command must not bind a socket with development settings")
+
+    monkeypatch.setattr("uvicorn.run", must_not_bind)
+    result = CliRunner().invoke(app, ["production-serve"])
+    assert result.exit_code == 2
+    assert "requires REMOTEFIT_ENV=prod" in result.output

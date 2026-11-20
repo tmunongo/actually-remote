@@ -16,3 +16,6 @@ dist/
 *.egg-info/
 
 .hypothesis/
+.kamal/secrets*
+!.kamal/secrets.example
+*.arb

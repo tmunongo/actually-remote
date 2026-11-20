@@ -32,7 +32,9 @@
   .page-column { width: min(100% - 2rem, 48rem); margin: 2.5rem auto 4rem; }
   .narrow { max-width: 32rem; }
   .inline-controls { display: flex; align-items: start; gap: .75rem; }
-  footer { display: flex; justify-content: space-between; gap: 1rem; padding: 1.25rem 2rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .875rem; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding: 1.25rem 2rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .875rem; }
+  footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  footer nav a { display: inline-flex; align-items: center; min-height: 44px; }
   @media (max-width: 48rem) { .topbar { padding: .75rem 1rem; gap: .5rem 1rem; } .audience-chip { order: 3; width: 100%; } .inline-controls { flex-direction: column; } }
 }
 @layer components {

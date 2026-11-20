@@ -320,3 +320,12 @@ Index("ix_sessions_expires_at", sessions.c.expires_at)
 
 Index("ix_jobs_browse", jobs.c.workplace_type, jobs.c.closed_at, jobs.c.suppressed_at, jobs.c.id)
 Index("ix_applications_user_job", applications.c.user_id, applications.c.job_id)
+
+catalog_revision = table(
+    "catalog_revision",
+    Column("id", Integer, primary_key=True),
+    integer("value", required=True, default="0"),
+    CheckConstraint("id=1"),
+)
+
+Index("ix_audit_user_action_at", audit_log.c.user_id, audit_log.c.action, audit_log.c.at)

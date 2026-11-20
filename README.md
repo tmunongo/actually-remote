@@ -92,3 +92,15 @@ just benchmark-eligibility
 
 Reassessment uses stored ATS data and makes no requests. See
 [the P4 report](docs/p4-report.md) for development-set metrics and their limits.
+
+P5 deployment preparation targets **Kamal 2** with open sign-up and indexable clean
+public job pages. Admin health/takedowns, safe ATS imports, policy pages and encrypted
+backup/recovery are implemented. [Deployment and launch checklist](docs/deploy.md)
+contains the remaining host/domain/backup decisions; no public deployment is implied.
+
+```sh
+just deploy-check
+just restore-drill
+just container-check
+just load-check
+```

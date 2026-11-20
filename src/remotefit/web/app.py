@@ -5,26 +5,35 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
 from itsdangerous import URLSafeTimedSerializer
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 
 from remotefit.auth.login import LoginService
 from remotefit.auth.mailer import Mailer, configured_mailer
 from remotefit.auth.rate_limit import MemoryRateLimiter
 from remotefit.auth.repository import AuthStore
-from remotefit.auth.security import SecurityMiddleware, check_csrf
+from remotefit.auth.security import HealthTrustedHostMiddleware, SecurityMiddleware, check_csrf
+from remotefit.ops.logging import configure
+from remotefit.services.admin import AdminService
 from remotefit.services.catalog import CatalogService
 from remotefit.services.eligibility_config import load_policy
+from remotefit.services.health import HealthService
+from remotefit.services.importing import ImportService
 from remotefit.services.profiles import ProfileService
 from remotefit.settings import Settings
+from remotefit.store.admin import AdminStore
 from remotefit.store.database import build_engine
 from remotefit.store.personal import PersonalStore
+from remotefit.store.public_cache import PublicSearchCache
 from remotefit.store.search import SQLiteSearchIndex
 from remotefit.web.assets import ComponentAssets
 from remotefit.web.render import Renderer
+from remotefit.web.routes.admin import router as admin_router
 from remotefit.web.routes.browse import router as browse_router
 from remotefit.web.routes.identity import router
+from remotefit.web.routes.importing import router as import_router
+from remotefit.web.routes.public import router as public_router
 
 
 class NoAccessLog(logging.Filter):
@@ -42,6 +51,7 @@ async def lifespan(app: FastAPI):
 
 def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -> FastAPI:
     settings = settings or Settings()
+    configure()
     app = FastAPI(
         title="Actually Remote",
         docs_url=None,
@@ -55,6 +65,11 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     app.state.auth_store = AuthStore(app.state.engine)
     app.state.profiles = ProfileService(PersonalStore(app.state.engine))
     app.state.limiter = MemoryRateLimiter(settings.secret_key.get_secret_value())
+    app.state.health = HealthService(app.state.engine)
+    app.state.admin = AdminService(AdminStore(app.state.engine))
+    app.state.imports = ImportService(
+        app.state.engine, app.state.limiter, f"ActuallyRemote/0.1 (+{settings.base_url}/contact)"
+    )
     app.state.csrf_signer = URLSafeTimedSerializer(
         settings.secret_key.get_secret_value(), salt="anonymous-csrf-v1"
     )
@@ -66,7 +81,7 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     )
     app.state.renderer = Renderer()
     app.state.catalog = CatalogService(
-        SQLiteSearchIndex(app.state.engine, load_policy()),
+        PublicSearchCache(SQLiteSearchIndex(app.state.engine, load_policy()), app.state.engine),
         PersonalStore(app.state.engine),
         settings.secret_key.get_secret_value(),
     )
@@ -80,10 +95,13 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     hosts = [urlsplit(settings.base_url).hostname or "localhost"]
     if settings.environment == "dev":
         hosts += ["localhost", "127.0.0.1"]
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    app.add_middleware(HealthTrustedHostMiddleware, allowed_hosts=hosts)
     app.add_middleware(SecurityMiddleware)
     app.include_router(router)
     app.include_router(browse_router)
+    app.include_router(admin_router)
+    app.include_router(import_router)
+    app.include_router(public_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     app.mount(
         "/components",
@@ -92,7 +110,10 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     )
 
     @app.get("/healthz", include_in_schema=False)
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health():
+        healthy = app.state.health.ready()
+        return JSONResponse(
+            {"status": "ok" if healthy else "unavailable"}, status_code=200 if healthy else 503
+        )
 
     return app

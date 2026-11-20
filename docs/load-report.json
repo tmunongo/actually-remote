@@ -1,0 +1,15 @@
+{
+  "concurrent_clients": 50,
+  "requests": 150,
+  "signed_in_requests": 30,
+  "statuses": {
+    "200": 150
+  },
+  "median_ms": 198.44,
+  "p95_ms": 559.68,
+  "max_ms": 758.94,
+  "signed_in_p95_ms": 727.97,
+  "jobs": 10000,
+  "method": "One Uvicorn worker, three waves of 50 concurrent real HTTP requests; 20% signed in; no SMTP/external traffic; excludes HTTPS and reverse proxy.",
+  "budget_p95_ms": 1000
+}

@@ -1,0 +1,77 @@
+# Kamal 2.12. Read environment from your shell or scripts/kamal.py; no credentials here.
+service: actually-remote
+image: <%= ENV.fetch("DEPLOY_IMAGE") %>
+servers:
+  web:
+    hosts: [<%= ENV.fetch("DEPLOY_HOST") %>]
+    options:
+      read-only: true
+      tmpfs: /tmp:mode=1777,size=64m
+      cap-drop: ALL
+      security-opt: no-new-privileges:true
+  ingest:
+    hosts: [<%= ENV.fetch("DEPLOY_HOST") %>]
+    proxy: false
+    cmd: remotefit worker --role ingest
+    options:
+      no-healthcheck: true
+  backup:
+    hosts: [<%= ENV.fetch("DEPLOY_HOST") %>]
+    proxy: false
+    cmd: remotefit worker --role backup
+    env:
+      secret: [BACKUP_KEY]
+    options:
+      no-healthcheck: true
+      volume: <%= ENV.fetch("BACKUP_HOST_PATH") %>:/backups
+proxy:
+  host: <%= ENV.fetch("PUBLIC_DOMAIN") %>
+  app_port: 8000
+  ssl: true
+  forward_headers: true
+  healthcheck:
+    path: /healthz
+    interval: 3
+    timeout: 3
+  buffering:
+    max_request_body: 65536
+    memory: 65536
+  logging:
+    request_headers: []
+    response_headers: []
+  run:
+    # Dedicated proxy only: no raw IPs or token-bearing request URLs persisted.
+    log_max_size: ""
+    options:
+      log-driver: none
+registry:
+  server: <%= ENV.fetch("DEPLOY_REGISTRY", "ghcr.io") %>
+  username: <%= ENV.fetch("DEPLOY_REGISTRY_USERNAME") %>
+  password: [KAMAL_REGISTRY_PASSWORD]
+builder:
+  arch: <%= ENV.fetch("DEPLOY_ARCH", "amd64") %>
+ssh:
+  user: <%= ENV.fetch("DEPLOY_SSH_USER", "root") %>
+volumes:
+  - <%= ENV.fetch("DATA_HOST_PATH", "/srv/actually-remote/data") %>:/data
+env:
+  clear:
+    REMOTEFIT_ENV: prod
+    DATABASE_URL: sqlite:////data/actually-remote.db
+    BASE_URL: https://<%= ENV.fetch("PUBLIC_DOMAIN") %>
+    CONTACT_EMAIL: <%= ENV.fetch("CONTACT_EMAIL") %>
+    PUBLIC_JOB_INDEXING: "true"
+    MAILER_BACKEND: smtp
+    SMTP_HOST: <%= ENV.fetch("SMTP_HOST") %>
+    SMTP_PORT: <%= ENV.fetch("SMTP_PORT", "587") %>
+    SMTP_SECURITY: <%= ENV.fetch("SMTP_SECURITY", "starttls") %>
+    MAIL_FROM: <%= ENV.fetch("MAIL_FROM") %>
+    TRUSTED_PROXY_IPS: '<%= ENV.fetch("TRUSTED_PROXY_IPS") %>'
+    BACKUP_DIRECTORY: /backups
+    INGEST_INTERVAL_HOURS: "8"
+  secret: [SECRET_KEY, SMTP_USERNAME, SMTP_PASSWORD]
+logging:
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"

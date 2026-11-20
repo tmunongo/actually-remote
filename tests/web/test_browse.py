@@ -696,3 +696,133 @@ def test_personalized_pagination_cannot_reuse_another_audience_cursor(site):
     assert ids.isdisjoint({job.id for job in second.rows})
     with pytest.raises(ValueError, match="page link"):
         app.state.catalog.browse(next_query, user_id=None, audience=reference_audiences()[-1])
+
+
+def test_p5_policies_indexing_and_canonical_url(site):
+    app, client = site
+    for path in ["/privacy", "/terms", "/contact", "/estimates"]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["content-security-policy"].startswith("default-src 'self'")
+    response = client.get("/jobs/1")
+    assert response.headers["X-Robots-Tag"] == "index, follow"
+    canonical = LexborHTMLParser(response.text).css_first('link[rel="canonical"]')
+    assert canonical is not None and canonical.attributes["href"] == BASE + "/jobs/1"
+    assert client.get("/jobs/1?country=ZW").headers["X-Robots-Tag"] == "noindex"
+    client.cookies.set("country", "ZW")
+    assert client.get("/jobs/1").headers["X-Robots-Tag"] == "noindex"
+    client.cookies.clear()
+    sign_in(app, client)
+    assert client.get("/jobs/1").headers["X-Robots-Tag"] == "noindex"
+    app.state.settings.public_job_indexing = False
+    client.cookies.clear()
+    assert client.get("/jobs/1").headers["X-Robots-Tag"] == "noindex"
+    assert "Allow: /jobs/" not in client.get("/robots.txt").text
+
+
+def test_p5_admin_authorization_csrf_suppression_and_health(site):
+    from remotefit.store.admin import AdminStore
+
+    app, client = site
+    assert client.get("/admin/health").status_code == 401
+    ordinary = sign_in(app, client)
+    assert client.get("/admin/health").status_code == 403
+    with pytest.raises(PermissionError):
+        AdminStore(app.state.engine).health(ordinary.user.id)
+    with pytest.raises(PermissionError):
+        AdminStore(app.state.engine).suppress(ordinary.user.id, "job", 1, "test")
+    app.state.auth_store.create_admin("admin@example.org")
+    client.cookies.clear()
+    administrator = sign_in(app, client, "admin@example.org")
+    assert client.get("/admin/health").status_code == 200
+    assert (
+        client.post(
+            "/admin/suppress",
+            data={"subject": "job", "subject_id": "1", "reason": "takedown"},
+            headers=ORIGIN,
+        ).status_code
+        == 403
+    )
+    headers = ORIGIN | {"X-CSRF-Token": administrator.csrf_token}
+    assert (
+        client.post(
+            "/admin/suppress",
+            data={"subject": "job", "subject_id": "1", "reason": "takedown"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    assert client.get("/jobs/1").status_code == 404
+    assert (
+        client.post(
+            "/admin/suppress",
+            data={"subject": "company", "subject_id": "1", "reason": "company opt-out"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    assert client.get("/jobs/2").status_code == 404
+    assert "company opt-out" not in client.get("/?workplace=remote").text
+
+
+def test_p5_import_requires_account_csrf_and_does_not_fetch_unrecognized_hosts(site, monkeypatch):
+    app, client = site
+    assert client.get("/import").status_code == 401
+    auth = sign_in(app, client)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("An invalid import URL must not initiate a request")
+
+    monkeypatch.setattr("remotefit.services.importing.safe_fetch", forbidden)
+    assert (
+        client.post("/import", data={"url": "http://localhost/"}, headers=ORIGIN).status_code == 403
+    )
+    response = client.post(
+        "/import",
+        data={"url": "http://localhost/"},
+        headers=ORIGIN | {"X-CSRF-Token": auth.csrf_token},
+    )
+    assert response.status_code == 422
+    assert "http://localhost/" not in response.text
+
+
+def test_public_cache_observes_closures_scope_changes_and_company_takedowns(site):
+    from remotefit.domain.eligibility import Assessment, EligibilityScope
+    from remotefit.store.assessments import save
+
+    app, client = site
+    url = "/?country=ZW&sort=eligibility&label=confirmed"
+    save(app.state.engine, 1, Assessment(explicit=True, scope=EligibilityScope(kind="worldwide")))
+    assert 'data-job-row="1"' in client.get(url).text
+    assert 'data-job-row="1"' in client.get(url).text
+    save(
+        app.state.engine,
+        1,
+        Assessment(
+            explicit=True, scope=EligibilityScope(kind="countries", countries=frozenset({"US"}))
+        ),
+    )
+    assert 'data-job-row="1"' not in client.get(url).text
+    save(app.state.engine, 1, Assessment(explicit=True, scope=EligibilityScope(kind="worldwide")))
+    assert 'data-job-row="1"' in client.get(url).text
+    with app.state.engine.begin() as conn:
+        conn.execute(update(jobs).where(jobs.c.id == 1).values(closed_at="now"))
+    assert 'data-job-row="1"' not in client.get(url).text
+    with app.state.engine.begin() as conn:
+        conn.execute(update(companies).where(companies.c.id == 1).values(suppressed_at="now"))
+    assert (
+        LexborHTMLParser(client.get("/?country=ZW&sort=eligibility").text).css("[data-job-row]")
+        == []
+    )
+
+
+def test_link_only_source_policy_also_withholds_evidence_quotes(site):
+    app, client = site
+    assess_browse_fixture(app)
+    app.state.catalog.policies["greenhouse"]["display_policy"] = "link_only"
+    response = client.get("/jobs/1?country=ZW")
+    evidence = LexborHTMLParser(response.text).css_first("#evidence")
+    assert evidence is not None
+    assert "link-only policy" in evidence.text()
+    assert "US only" not in evidence.text()
+    assert "Restricted 3%" in evidence.text()

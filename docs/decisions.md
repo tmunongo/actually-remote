@@ -307,3 +307,80 @@ UN M49 provides geographic reference sets, EU membership comes from official EU
 sources, and EMEA/APAC are documented project composites. South America is the
 M49 LATAM/Caribbean set minus Central America and Caribbean, not all LATAM.
 See docs/regions.md for memberships and ambiguity policy.
+
+## 0026 — Kamal first; explicit public launch choices
+
+The human selected Kamal, open sign-up, indexable public job pages and continued
+attributed excerpts. Supply a Kamal 2.12 single-host web/ingest/backup deployment,
+with native Kamal HTTPS proxy, plus Compose/Caddy as an alternative. This changes
+the original proxy preference to match the user's operating workflow. No real
+host, registry, domain/contact or backup destination has been supplied; the live
+launch gate stays open and no deploy/push/SSH action is inferred from local checks.
+
+Only clean anonymous job GETs are indexable. Query/country-cookie personalized,
+signed-in, search and admin responses remain noindex, with canonical clean job URLs.
+Public assets are crawlable for rendering. Open sign-up keeps existing verified
+magic-link creation; there is no invitation/password/OAuth path in this phase.
+
+## 0027 — DNS pinning below HTTP, fixed-host ATS imports
+
+Use HTTPCore's documented network backend interface to connect to a validated IP
+while retaining original HTTP Host and TLS SNI. Resolve once per redirect hop,
+reject mixed private/public answers, special/transition/metadata ranges and
+unapproved hosts, and reject HTTPS downgrades. Bound the whole operation, redirect
+count, media type and streamed decoded size. Request identity encoding and reject
+compressed responses before decompression. Disable environment proxies. No generic
+HTML crawler is enabled; P6 must add robots-aware crawling before using HTML.
+
+Interpret pasted ATS URLs locally, then fetch only the complete documented board
+API. Normalize before writing; verify a supplied posting ID is open. Never advance
+absence/closure counters from manual imports. Import attempts use an atomic
+rolling-24h quota in the existing per-user audit ledger, which is exported/deleted
+with the account. This survives memory-limiter resets without another personal
+configuration/table. A shared-volume writer lease prevents scheduled/manual
+catalog overlap. Database admin operations independently check active admin status.
+
+## 0028 — In-memory snapshot encryption and safe recovery
+
+Use SQLite's online backup API and AES-256-GCM with a separate environment key,
+random nonce, authenticated format header and private archive permissions. Keep
+snapshot plaintext in memory; normalize WAL image header bytes 18/19 following
+SQLite's documented deserialize workaround. Source journal settings stay WAL.
+Reject databases over 1GiB, rather than silently exhausting an unbounded buffer;
+RAM requirements and larger-DB alternatives are documented. Retain encrypted
+archives 30 days, secure recovery keys separately and revoke all restored session/
+login-token rows. Restores require a new destination and never replace the live DB.
+
+The synthetic full-schema drill verifies accounts, FTS, integrity, token revocation
+and source preservation. It cannot certify an unspecified off-host destination or
+its key recovery procedure. Public policies explicitly describe backup retention
+and post-backup deletion/takedown reconciliation before reopening after recovery.
+
+## 0029 — Public-only cache and separate HTTP concurrency budget
+
+The first 10k-row, 50-client test returned all pages but measured p95 about 3s.
+Cache anonymous search results only: 10 seconds, 128 entries/16MiB maximum, keyed
+by normalized search/Audience/cursor. Every catalog mutation increments a database
+revision, invalidating immediately across processes; takedowns never wait for TTL.
+All authenticated results, private notes and detail reads bypass this cache.
+Responses remain private/no-store and each HTML rendering has fresh CSRF context.
+
+Keep the original <100ms standalone SQL/search budget. The load harness separately
+sets a 1s p95 whole-HTTP-page budget before measuring, with one worker, 50 concurrent
+clients and 20% signed-in traffic. This includes queuing/rendering, excludes WAN and
+public TLS, and is reported separately rather than relabelling it as a sub-100ms
+concurrent response. Cache hits reduce local p95 to under 1s. The actual deployment
+host must be measured once selected; local architecture is not a capacity promise.
+
+## 0030 — Operational privacy extends through the proxy
+
+Structured app events include route templates, exception class, status/duration
+and random request ID, excluding exception text, URLs/queries, emails and raw IPs.
+Disable access/proxy logging; ordinary proxy logs otherwise expose client IPs and
+magic-link query tokens. Kamal's proxy Docker logging setting is global, so the
+runbook requires a dedicated proxy or review of shared-host effects before boot.
+Trusted proxy settings accept exact IPs only, never CIDRs/wildcards/hostnames.
+Internal Host values are accepted solely for data-free readiness probes. Production
+also requires a contact address and rejects Mailtrap's sandbox SMTP and placeholder
+secret prefixes. Source link-only policy also withholds ledger quotes, retaining
+signal metadata/original links and an explicit explanation.

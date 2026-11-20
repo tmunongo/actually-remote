@@ -12,7 +12,9 @@ from remotefit.store.assessments import save
 from remotefit.store.models import companies, job_raw, jobs, metadata
 
 
-def reassess(engine: Engine, source: str | None = None) -> dict[str, int]:
+def reassess(
+    engine: Engine, source: str | None = None, *, board_id: int | None = None
+) -> dict[str, int]:
     policy, gazetteer = load_policy(), load_gazetteer()
     company_scope = metadata.tables["company_scope"]
     statement = (
@@ -21,6 +23,8 @@ def reassess(engine: Engine, source: str | None = None) -> dict[str, int]:
         .outerjoin(company_scope, company_scope.c.company_id == companies.c.id)
         .where(jobs.c.suppressed_at.is_(None), companies.c.suppressed_at.is_(None))
     )
+    if board_id is not None:
+        statement = statement.where(jobs.c.board_id == board_id)
     if source:
         statement = statement.where(jobs.c.source == source)
     with engine.connect() as conn:

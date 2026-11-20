@@ -95,6 +95,11 @@ def detail(request: Request, job_id: int):
         job=job,
         query=query,
         standalone=True,
+        **(
+            {"canonical_url": f"{request.app.state.settings.base_url.rstrip('/')}/jobs/{job_id}"}
+            if not fragment(request)
+            else {}
+        ),
     )
 
 

@@ -12,7 +12,7 @@ small vanilla JS file. Personal settings belong only in database profiles.
 | P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Complete: magic links/Mailtrap, 111 tests, browser-verified profile flow |
 | P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Complete: 131 tests, browser harness, p95 requests <23ms, Lighthouse 100 on all four pages |
 | P4 | Scope/evidence/projections, Python/SQL parity, 150 true-scope gold jobs, Confirmed precision >=90%, reliability report | Complete: 169 tests, 97.47% development-set precision, all audiences >=90%, personalized p95 <=60.16ms |
-| P5 | Public readiness: deployment, encrypted backup/restore drill, policy pages, source policy enforcement, admin, safe import, load/security checks | Not started |
+| P5 | Public readiness: deployment, encrypted backup/restore drill, policy pages, source policy enforcement, admin, safe import, load/security checks | Engineering checkpoint; launch target/SMTP/backup/monitoring checks pending; see p5-report.md |
 | P6 | Discovery and more ATS; 100+ detected companies from 50 seeds; precision report | Not started |
 | P7 | Company/country priors and optional quote-verified LLM; no metric regressions | Not started |
 | P8 | Consent-based outcomes, calibrated weights, digests, OAuth | Not started |
@@ -109,3 +109,11 @@ descriptions in the interim. Per-viewer inference and SQL parity remain P4.
 parity, independent development-label provenance, reliability table, performance
 and offline idempotence. Restricted jobs remain visible in the inclusive new-account
 default, with saved preferences preserved. No P5 work or public launch is implied.
+
+## P5 engineering checkpoint
+
+[P5 report](p5-report.md) records the Kamal-first implementation and local security,
+load, encrypted recovery and production HTTPS drills. The human chose open signup,
+clean public-job indexing and continued excerpts. Actual host/domain/contact, image
+registry, off-host backup and target-specific checks remain pending. P5 is not
+marked complete and P6 has not started.

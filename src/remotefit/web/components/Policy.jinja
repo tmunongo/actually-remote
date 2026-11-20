@@ -1,0 +1,7 @@
+{#def viewer, countries, title, sections, contact #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title={{ title }}>
+  <article class="page-column"><p class="eyebrow">Actually Remote</p><h1>{{ title }}</h1>
+    {% for heading, text in sections %}<section><h2>{{ heading }}</h2><p>{{ text }}</p></section>{% endfor %}
+    {% if contact %}<p>Contact: <a href="mailto:{{ contact }}">{{ contact }}</a></p>{% else %}<p>The public contact address has not been configured for this development instance.</p>{% endif %}
+  </article>
+</BaseLayout>
