@@ -1,0 +1,64 @@
+# Implementation plan and acceptance status
+
+The human's supplied public multi-user plan is authoritative. Work proceeds in
+order, with a commit after each phase passes. No scraper may fetch LinkedIn or
+Indeed. Python is managed with uv; frontend uses plain CSS, JinjaX, HTMX and a
+small vanilla JS file. Personal settings belong only in database profiles.
+
+| Phase | Milestone gate | Status |
+| --- | --- | --- |
+| P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Scaffold written; dependency resolution blocked |
+| P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Not started |
+| P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Not started |
+| P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Not started |
+| P4 | Scope/evidence/projections, Python/SQL parity, 150 true-scope gold jobs, Confirmed precision >=90%, reliability report | Not started |
+| P5 | Public readiness: deployment, encrypted backup/restore drill, policy pages, source policy enforcement, admin, safe import, load/security checks | Not started |
+| P6 | Discovery and more ATS; 100+ detected companies from 50 seeds; precision report | Not started |
+| P7 | Company/country priors and optional quote-verified LLM; no metric regressions | Not started |
+| P8 | Consent-based outcomes, calibrated weights, digests, OAuth | Not started |
+
+Dogfood requires P0–P4. Public launch requires P0–P5. No production deployment is
+implied by a scaffold commit.
+
+## Human decisions at phase boundaries
+
+- P0: name is Actually Remote; production domain remains unset.
+- P1: source display policies after audit; trusted seed lists/aggregators.
+- P2: magic links by default or alternative; email provider.
+- P4: confirm timezone/hiring-mode/region filtering defaults.
+- P5: open vs invited signup, indexing (default no), hosting and encrypted backup destination; recheck display policies.
+- P6: additional trusted discovery lists/aggregators.
+- P7: optional LLM endpoint, disabled by default.
+
+## Required boundaries from P2 onward
+
+Domain consumes Audience, never User. Routes call services/auth, never SQL.
+Every personal repository requires user_id, with per-route IDOR tests. Magic
+links and sessions store only random-token hashes; login requires POST after
+preview. Every mutation has CSRF and origin protection. No email, raw IP or token
+in logs. Cookies and strict CSP match the supplied plan, with vendored scripts
+and fonts, no inline script/style. HTML is sanitized at ingest and only the
+sanitized description component may render safe HTML. Unfixed URL fetches go
+through one SSRF-protected fetcher with DNS-pinned connections and per-hop
+validation. Import only recognized ATS hosts. Account deletion cascades and
+export includes all personal data. Sharing outcomes defaults off. Suppression
+survives ingestion and source display policies control rendering.
+
+## P0 verification checkpoint
+
+- Passed with pre-existing local Python 3.12 tooling: Ruff lint, Ruff format
+  check, and all **20 pytest cases**. No other project's files were changed.
+- Tests cover production startup guards, environment overrides, secret repr,
+  SQLite connection pragmas, STRICT table creation, FTS5 querying, migration
+  upgrade/idempotence/downgrade/re-upgrade, model/schema consistency, email
+  uniqueness, foreign-key rejection, profile deletion cascade, CLI help and
+  migration command, and the health endpoint.
+- `python -m remotefit.cli --help` passes with that local toolchain.
+- Blocked: `uv sync` cannot resolve pypi.org. A writable cache was tried, as was
+  offline resolution; the writable cache has no required packages. No lockfile
+  can be generated honestly. The uv-installed `remotefit --help`, Pyright and
+  `uv run just check` remain unverified. No automated approval was requested.
+- The scaffold checkpoint commit preserves the work; it does **not** certify
+  completion of P0. After dependencies become reachable, run `uv sync`,
+  `uv run remotefit --help`, and `uv run just check`, resolve any failures, then
+  commit the completed P0 milestone before beginning P1's source audit.

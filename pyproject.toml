@@ -1,0 +1,44 @@
+[project]
+name = "actually-remote"
+version = "0.1.0"
+description = "ATS-direct job search with evidence-based, per-viewer remote eligibility"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic>=1.16,<2", "fastapi>=0.115,<1", "pydantic>=2.11,<3",
+  "pydantic-settings>=2.8,<3", "sqlalchemy>=2.0.41,<3", "typer>=0.16,<1",
+  "uvicorn>=0.34,<1",
+]
+
+[project.scripts]
+remotefit = "remotefit.cli:app"
+actually-remote = "remotefit.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "remotefit"
+
+[dependency-groups]
+dev = ["ruff>=0.11", "pyright>=1.1.400", "pytest>=8.3", "httpx>=0.28", "rust-just>=1.40"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff.lint.per-file-ignores]
+"src/remotefit/store/migrations/versions/*.py" = ["E501"]
