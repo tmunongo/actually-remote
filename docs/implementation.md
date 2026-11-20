@@ -7,7 +7,7 @@ small vanilla JS file. Personal settings belong only in database profiles.
 
 | Phase | Milestone gate | Status |
 | --- | --- | --- |
-| P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Scaffold written; dependency resolution blocked |
+| P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Complete: installed CLI and all checks pass |
 | P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Not started |
 | P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Not started |
 | P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Not started |
@@ -62,3 +62,13 @@ survives ingestion and source display policies control rendering.
   completion of P0. After dependencies become reachable, run `uv sync`,
   `uv run remotefit --help`, and `uv run just check`, resolve any failures, then
   commit the completed P0 milestone before beginning P1's source audit.
+
+## P0 completed verification
+
+The dependency blocker was resolved with authorized cache/network access.
+`uv sync`, `uv run remotefit --help`, and `just check` pass using the project's
+locked environment: Ruff lint/format, Pyright (zero errors), and 20 pytest cases.
+The system now has `just`; the uv-managed development tool remains available.
+Pyright explicitly uses `.venv` to avoid selecting a host Python environment.
+One upstream FastAPI/Starlette httpx deprecation warning is non-failing.
+The earlier checkpoint notes are retained as history, superseded by this gate.

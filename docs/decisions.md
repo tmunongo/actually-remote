@@ -48,3 +48,10 @@ and the passing available checks in a checkpoint commit, while explicitly
 leaving P0's gate pending. This allows resumption without confusing a commit
 with certification that unavailable uv/type-check checks passed. Later phase
 work remains gated.
+
+## 0006 — Explicit type-check environment
+
+Pyright uses the project's `.venv` via venvPath/venv settings. Calling its
+launcher directly otherwise selected the host interpreter and incorrectly
+reported all installed dependencies missing. The uv lockfile is now generated
+and committed; the original dependency blocker is resolved.

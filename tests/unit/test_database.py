@@ -51,8 +51,8 @@ def test_baseline_integrity_and_reversibility(tmp_path, monkeypatch):
         context = MigrationContext.configure(
             conn,
             opts={
-                "include_object": lambda obj, name, kind, reflected, compare_to: not (
-                    kind == "table" and name.startswith("jobs_fts")
+                "include_object": lambda obj, name, kind, reflected, compare_to: (
+                    not (kind == "table" and name.startswith("jobs_fts"))
                 )
             },
         )

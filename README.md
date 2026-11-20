@@ -24,13 +24,13 @@ no personal configuration file. The local SQLite database is gitignored.
 
 ## Implementation status
 
-**P0 scaffold implemented; acceptance blocked on dependency installation.**
-The environment cannot resolve `pypi.org`; `uv sync`, the installed CLI and the
-complete `just check` cannot yet be verified. No later phase has started.
+**P0 complete.** `uv sync`, `uv run remotefit --help`, and `just check` pass.
+The suite includes lint, formatting, Pyright and 20 tests. P1 starts with the
+source audit; ingestion is not implemented yet.
 See [implementation status](docs/implementation.md) and [decisions](docs/decisions.md).
 Do not deploy this scaffold as the public product.
 
 Dependencies are added as phases need them. Use `uv add` and commit `uv.lock`
-when network access permits resolving dependencies. Never use pip or
+when dependencies change. Never use pip or
 requirements.txt. Commands for later phases will be registered when implemented;
 the scaffold does not pretend to ingest jobs or provide authentication.
