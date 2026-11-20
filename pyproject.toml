@@ -5,9 +5,19 @@ description = "ATS-direct job search with evidence-based, per-viewer remote elig
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-  "alembic>=1.16,<2", "fastapi>=0.115,<1", "pydantic>=2.11,<3",
-  "pydantic-settings>=2.8,<3", "sqlalchemy>=2.0.41,<3", "typer>=0.16,<1",
+  "alembic>=1.16,<2",
+  "fastapi>=0.115,<1",
+  "httpx>=0.28.1",
+  "nh3>=0.3.8",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.8,<3",
+  "pyyaml>=6.0.3",
+  "selectolax>=1.0.2",
+  "sqlalchemy>=2.0.41,<3",
+  "tenacity>=9.2.1",
+  "typer>=0.16,<1",
   "uvicorn>=0.34,<1",
+  "zstandard>=0.25.0",
 ]
 
 [project.scripts]
@@ -22,7 +32,14 @@ build-backend = "uv_build"
 module-name = "remotefit"
 
 [dependency-groups]
-dev = ["ruff>=0.11", "pyright>=1.1.400", "pytest>=8.3", "httpx>=0.28", "rust-just>=1.40"]
+dev = [
+    "ruff>=0.11",
+    "pyright>=1.1.400",
+    "pytest>=8.3",
+    "httpx>=0.28",
+    "rust-just>=1.40",
+    "respx>=0.23.1",
+]
 
 [tool.ruff]
 line-length = 100

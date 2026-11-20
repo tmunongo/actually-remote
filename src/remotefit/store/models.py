@@ -87,12 +87,18 @@ company_ats = table(
     text("board_url"),
     text("status", required=True),
     text("last_ok_at"),
+    text("etag"),
+    text("last_modified"),
+    text("snapshot_ids_json"),
+    text("retry_at"),
     UniqueConstraint("ats", "board_token"),
 )
 jobs = table(
     "jobs",
     pk(),
     Column("company_id", Integer, ForeignKey("companies.id"), nullable=False),
+    Column("board_id", Integer, ForeignKey("company_ats.id")),
+    integer("missing_runs", required=True, default="0"),
     text("source", required=True),
     text("external_id", required=True),
     text("url", required=True),
@@ -122,6 +128,13 @@ jobs = table(
 job_raw = table(
     "job_raw",
     job_id(),
+    text("fetched_at", required=True),
+    Column("payload_zstd", LargeBinary, nullable=False),
+)
+board_raw = table(
+    "board_raw",
+    pk(),
+    Column("board_id", Integer, ForeignKey("company_ats.id"), nullable=False),
     text("fetched_at", required=True),
     Column("payload_zstd", LargeBinary, nullable=False),
 )

@@ -8,7 +8,7 @@ small vanilla JS file. Personal settings belong only in database profiles.
 | Phase | Milestone gate | Status |
 | --- | --- | --- |
 | P0 | uv CLI help and `just check`; settings safety, WAL, full baseline | Complete: installed CLI and all checks pass |
-| P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Not started |
+| P1 | Source audit, 100+ seed companies, 300+ open jobs across 50+ companies; idempotence, failed-fetch liveness, XSS and adapter tests | Complete: 4,779 jobs / 51 companies, 64 tests; see ingestion-report.md |
 | P2 | Design tokens and shell, magic links, sessions, CSRF, limits, headers, Audience, profile, export/deletion; applicable security tests | Not started |
 | P3 | URL-driven browse/search/triage and JinjaX; <100ms search on 10k rows; no-JS operation; accessibility >=95 | Not started |
 | P4 | Scope/evidence/projections, Python/SQL parity, 150 true-scope gold jobs, Confirmed precision >=90%, reliability report | Not started |
@@ -72,3 +72,11 @@ The system now has `just`; the uv-managed development tool remains available.
 Pyright explicitly uses `.venv` to avoid selecting a host Python environment.
 One upstream FastAPI/Starlette httpx deprecation warning is non-failing.
 The earlier checkpoint notes are retained as history, superseded by this gate.
+
+## P1 completed verification
+
+P1.0 source audit committed separately as 80f54bf. Human decisions on approved
+seed lists and excerpt display are recorded in docs/sources.md and the ADR log.
+P1 live coverage, deduplication and failure behavior are recorded with exact run
+counts in [ingestion-report.md](ingestion-report.md). `just check` passes all 64
+tests, lint/format and Pyright. The phase gate is satisfied before P2 begins.

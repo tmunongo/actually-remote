@@ -55,3 +55,63 @@ Pyright uses the project's `.venv` via venvPath/venv settings. Calling its
 launcher directly otherwise selected the host interpreter and incorrectly
 reported all installed dependencies missing. The uv lockfile is now generated
 and committed; the original dependency blocker is resolved.
+
+## 0007 — P1 source policy and seed provenance
+
+The human approved the audited remoteintech and established-remote lists, and
+excerpt display with attribution/original links where ingestion is permitted
+but full republication rights are unclear. `config/sources.yaml` records this;
+only the three audited ATS adapters are enabled. Working Nomads is excluded
+because its terms prohibit competitive use. Recruitee's upcoming required
+careers token changes its feasibility; defer it rather than implement an
+anonymous adapter based on stale examples.
+
+Seeds retain factual names, websites and per-entry source permalinks. Preserve
+the remoteintech license verbatim; do not copy unlicensed commentary from the
+established list. Manually entered board candidates remain explicitly unverified
+until a populated public feed is checked; source-list membership alone never
+implies remote eligibility or current jobs. No employer HTML is crawled in P1.
+
+## 0008 — Complete snapshots and conservative closure
+
+Add board ownership and a missing-run counter to jobs, conditional response
+metadata to boards, and a small compressed board-response journal. The journal
+retains the last three responses before parsing, including malformed snapshots,
+so a parse failure can be investigated without refetching. Job payloads retain
+the last three observations separately. External IDs are board-prefixed to avoid
+collisions between tenants of an ATS.
+
+All board responses must be fetched and normalized before closure. If any board
+fails, even successful boards do not advance absence counters or close jobs in
+that run. This is stricter than board-local reconciliation, protecting the
+network-interruption acceptance criterion at the cost of closure freshness.
+Repeated successful absence closes a job after two runs; a failed response,
+redirect, schema mismatch, truncated body or parse error never counts as absence.
+A 304 reuses only a previously committed complete snapshot. No write transaction
+spans a network request. CLI uses BASE_URL/contact as the crawler contact URL;
+localhost explicitly identifies development use until the P0 domain is selected.
+
+## 0009 — Parser/network seam and staged pipeline
+
+Adapters expose pure `list_jobs(board, payload)` and `normalize(raw)` functions;
+the centralized async transport owns HTTP, size/time limits, per-host concurrency,
+conditional requests and retries. This small protocol variation from the plan
+makes malformed/partial snapshot detection independently testable and keeps
+all three adapters on one transport policy. Only fixed API hosts with validated
+board tokens are requested; redirects are rejected. Variable-host fetches and
+safe_fetch remain P5/P6 work. P1 stops after normalized upsert; search indexing
+lands in P3 and eligibility extraction/assessment/projection in P4.
+
+Use selectolax's maintained Lexbor backend: selectolax 1.0 removed its old
+`parser.HTMLParser` backend. Captured fixtures preserve complete original job
+records (first three per board); the Greenhouse total is adjusted to sample size
+and that sampling transformation is recorded in each metadata file.
+
+## 0010 — Retry cooldowns do not block reprocessing
+
+Cache HTTP 403/404/410 board failures for 24 hours using company_ats.retry_at.
+This is a network scheduling hint only: it never closes jobs, advances absence
+counters, discards raw data or prevents offline reparse. A successful fetch
+clears the hint. Ingest selects due boards; reparse deliberately selects all
+unsuppressed boards, regardless of their next network retry. Failed candidate
+boards remain documented rather than being deleted to make the run look clean.

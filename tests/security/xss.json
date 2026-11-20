@@ -1,0 +1,14 @@
+[
+  "<script>alert(1)</script><p>Safe</p>",
+  "<img src=x onerror=alert(1)><p onclick=alert(1)>Safe</p>",
+  "<a href='javascript:alert(1)'>bad</a>",
+  "<a href='jav&#x61;script:alert(1)'>bad</a>",
+  "<a href='data:text/html,evil'>bad</a>",
+  "<iframe srcdoc='<script>alert(1)</script>'></iframe>",
+  "<svg><a xlink:href='javascript:alert(1)'>bad</a></svg>",
+  "<math><mtext><table><mglyph><style><!--</style><img title='--><img src=1 onerror=alert(1)>'>",
+  "<form action='https://evil.invalid'><input name=password></form>",
+  "<p style='background:url(javascript:evil)'>Safe</p><style>body{display:none}</style>",
+  "&lt;script&gt;alert(1)&lt;/script&gt;<p>Safe</p>",
+  "<a href='https://example.org' rel='opener' target='_self'>Apply</a>"
+]
