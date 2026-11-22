@@ -573,7 +573,7 @@ def test_personalized_pagination_cannot_reuse_another_audience_cursor(site):
 
 def test_p5_policies_indexing_and_canonical_url(site):
     app, client = site
-    for path in ["/privacy", "/terms", "/contact", "/estimates"]:
+    for path in ["/estimates"]:
         response = client.get(path)
         assert response.status_code == 200
         assert response.headers["content-security-policy"].startswith("default-src 'self'")

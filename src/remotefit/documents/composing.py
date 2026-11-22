@@ -17,15 +17,21 @@ def compose_resume(
     for section in ("Experience", "Projects", "Education"):
         blocks = []
         for block in profile.blocks:
-            if block.section != section:
+            if block.section != section or (selected is None and not block.in_base):
                 continue
             bullets = [
-                b for b in block.bullets if b.enabled and (selected is None or b.id in selected)
+                b
+                for b in block.bullets
+                if b.enabled and (b.in_base if selected is None else b.id in selected)
             ]
             if selected is not None:
                 ordering = {key: index for index, key in enumerate(selected)}
                 bullets.sort(key=lambda bullet: ordering[bullet.id])
-            if selected is not None and not bullets and section != "Education":
+            if (
+                selected is not None
+                and not bullets
+                and not (section == "Education" and block.in_base)
+            ):
                 continue
             text = (
                 f"### <span>{escape(block.heading)}</span> <span>{escape(block.dates)}</span>\n\n"

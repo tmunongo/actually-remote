@@ -1,9 +1,11 @@
 import io
 import zipfile
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
+from pypdf.generic import DictionaryObject
 from selectolax.lexbor import LexborHTMLParser
 
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile
@@ -51,6 +53,13 @@ def test_real_pdf_pages_unicode_links_and_paper(paper):
     )
     pdf = PdfReader(io.BytesIO(result.pdf))
     assert len(pdf.pages) == result.pages == 1
+    resources = cast(DictionaryObject, pdf.pages[0]["/Resources"])
+    font_dictionary = cast(DictionaryObject, resources["/Font"])
+    fonts = [
+        str(cast(DictionaryObject, value.get_object()).get("/BaseFont"))
+        for value in font_dictionary.values()
+    ]
+    assert fonts and all("Resume" in name for name in fonts)
     text = pdf.pages[0].extract_text()
     assert "zoë" in text.casefold() and "Built reliable APIs" in text
     width = float(pdf.pages[0].mediabox.width)

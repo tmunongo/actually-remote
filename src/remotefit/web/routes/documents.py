@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from remotefit.career.models import CareerProfile
 from remotefit.career.store import Conflict
 from remotefit.documents.rendering import render_document
+from remotefit.services.catalog import external_url
 from remotefit.web.routes.career import owner
 
 router = APIRouter()
@@ -62,7 +63,12 @@ async def create_application(request: Request):
     settings, _ = request.app.state.career.preferences(owner(request))
     draft_id = request.app.state.documents.create(
         owner(request),
-        {"company": company, "title": title, "description": description},
+        {
+            "company": company,
+            "title": title,
+            "description": description,
+            "url": external_url(str(form.get("url", ""))),
+        },
         profile,
         settings.paper,
     )
@@ -93,7 +99,7 @@ async def job_application(request: Request, job_id: int):
             "company": job["company_name"],
             "title": job["title"],
             "description": job.get("description_text") or "",
-            "url": job.get("apply_url") or job.get("url"),
+            "url": external_url(job.get("apply_url") or job.get("url")),
         },
         profile,
         settings.paper,
@@ -116,6 +122,9 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         pages = render_document(document["resume_md"], document["paper"]).pages
     except ValueError as exc:
         pages, error = None, str(exc)
+    refreshed = request.app.state.documents.get(owner(request), draft_id)
+    if revision is None and refreshed["current_revision"] != document["number"]:
+        return RedirectResponse(f"/applications/{draft_id}", status_code=303)
     return request.app.state.renderer.response(
         request,
         "ApplicationEditor",
@@ -129,13 +138,13 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         runs=request.app.state.documents.runs(owner(request), draft_id),
         sources=json.loads(document["sources_json"]),
         comparison="\n".join(
-            difflib.unified_diff(
-                request.app.state.documents.revision(owner(request), draft_id)[
-                    "resume_md"
-                ].splitlines(),
-                document["resume_md"].splitlines(),
-                fromfile="Current résumé",
-                tofile="Proposed résumé",
+            line
+            for field, label in (("resume_md", "résumé"), ("cover_md", "cover letter"))
+            for line in difflib.unified_diff(
+                request.app.state.documents.revision(owner(request), draft_id)[field].splitlines(),
+                document[field].splitlines(),
+                fromfile=f"Current {label}",
+                tofile=f"Proposed {label}",
                 lineterm="",
             )
         )
@@ -248,7 +257,10 @@ def export_pdf(
 @router.get("/applications/{draft_id}/download.zip")
 def download_both(request: Request, draft_id: int, revision: int | None = None):
     draft = draft_for(request, draft_id)
-    version = request.app.state.documents.revision(owner(request), draft_id, revision)
+    try:
+        version = request.app.state.documents.revision(owner(request), draft_id, revision)
+    except LookupError:
+        raise HTTPException(404, "Revision not found") from None
     try:
         resume = render_document(version["resume_md"], version["paper"], "resume")
         cover = render_document(version["cover_md"], version["paper"], "cover")
@@ -298,3 +310,12 @@ def generation_status(request: Request, draft_id: int):
         draft=draft,
         runs=request.app.state.documents.runs(owner(request), draft_id),
     )
+
+
+@router.post("/applications/{draft_id}/applied")
+def mark_applied(request: Request, draft_id: int):
+    draft = draft_for(request, draft_id)
+    request.app.state.documents.mark_applied(owner(request), draft_id)
+    if draft["job_id"]:
+        request.app.state.profiles.store.set_state(owner(request), draft["job_id"], "applied")
+    return RedirectResponse(f"/applications/{draft_id}", status_code=303)

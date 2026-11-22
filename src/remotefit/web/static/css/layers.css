@@ -1,0 +1,2 @@
+/* Declare precedence before component assets, whose collection order can vary. */
+@layer tokens, base, layout, components, utilities;

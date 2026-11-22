@@ -140,3 +140,9 @@
   .source-comparison { border-bottom: 1px solid var(--rule); padding: 1rem 0; }
   .source-comparison h3 { font-size: 1rem; }
 }
+@layer components {
+  .application-progress { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  .application-progress .button-link, .application-progress button { font-size: .875rem; }
+  .topbar nav a { text-decoration: none; color: var(--muted); }
+  .topbar nav a:hover, .topbar nav a[aria-current=page] { color: var(--ink); }
+}

@@ -1,3 +1,6 @@
+> Historical public-product specification. The local-first workflow in the README
+> and docs/local-epochs.md supersedes account, SMTP and hosted-launch requirements.
+
 # Privacy and public policy review notes
 
 Draft policy text is in `services/policies.py`, rendered on `/privacy`, `/terms`,

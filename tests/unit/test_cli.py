@@ -65,11 +65,11 @@ def test_label_and_reassessment_are_offline_and_scope_based(tmp_path, monkeypatc
     engine.dispose()
 
 
-def test_production_server_refuses_development_settings(monkeypatch):
+def test_local_server_rejects_non_loopback_binding(monkeypatch):
     def must_not_bind(*args, **kwargs):
-        raise AssertionError("Production command must not bind a socket with development settings")
+        raise AssertionError("The workspace must not be exposed on all interfaces")
 
     monkeypatch.setattr("uvicorn.run", must_not_bind)
-    result = CliRunner().invoke(app, ["production-serve"])
+    result = CliRunner().invoke(app, ["serve", "--host", "0.0.0.0"])
     assert result.exit_code == 2
-    assert "requires REMOTEFIT_ENV=prod" in result.output
+    assert "loopback" in result.output

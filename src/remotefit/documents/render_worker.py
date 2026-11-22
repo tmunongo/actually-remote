@@ -9,15 +9,20 @@ from pathlib import Path
 import markdown
 import nh3
 from weasyprint import CSS, HTML
+from weasyprint.text.fonts import FontConfiguration
+from weasyprint.urls import URLFetcher, URLFetcherResponse
 
 ASSETS = Path(__file__).parent / "assets"
 FONT = Path(__file__).parents[1] / "web/static/fonts/IBMPlexSerif-Regular.woff2"
 
 
-def fetch_asset(url, *args, **kwargs):
-    if url == "asset:resume-font":
-        return {"string": FONT.read_bytes(), "mime_type": "font/woff2"}
-    raise ValueError("Document resource access is disabled")
+class AssetFetcher(URLFetcher):
+    def fetch(self, url, headers=None):
+        if url == "asset:resume-font":
+            return URLFetcherResponse(
+                url, body=FONT.read_bytes(), headers={"Content-Type": "font/woff2"}
+            )
+        raise ValueError("Document resource access is disabled")
 
 
 def safe_html(source: str) -> str:
@@ -63,8 +68,11 @@ def main():
         f"<!doctype html><html><head><title>{escape(content['kind'])}</title></head>"
         f"<body><div id='resume'>{safe_html(content['markdown'])}</div></body></html>"
     )
-    document = HTML(string=html, url_fetcher=fetch_asset).render(
-        stylesheets=[CSS(string=css, url_fetcher=fetch_asset)]
+    font_config = FontConfiguration()
+    fetcher = AssetFetcher(fail_on_errors=True)
+    document = HTML(string=html, url_fetcher=fetcher).render(
+        stylesheets=[CSS(string=css, url_fetcher=fetcher, font_config=font_config)],
+        font_config=font_config,
     )
     pdf = document.write_pdf()
     assert pdf is not None

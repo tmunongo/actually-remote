@@ -1,3 +1,6 @@
+> Historical public-product specification. The local-first workflow in the README
+> and docs/local-epochs.md supersedes account, SMTP and hosted-launch requirements.
+
 # Identity and profile — P2
 
 ## Run with Mailtrap

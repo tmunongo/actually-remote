@@ -14,10 +14,13 @@
       <label for="skills">Skills <span class="help">One category or skill per line.</span></label><textarea id="skills" name="skills" rows="5">{{ profile.skills | join('\n') }}</textarea>
     </fieldset>
     {% for block in profile.blocks %}<details class="career-block"><summary><strong>{{ block.heading }}</strong><span class="help">{{ block.section }} · {{ block.dates }} · {{ block.bullets | length }} achievements</span></summary>
+      <label class="check"><input type="checkbox" name="block.{{ block.id }}.base"{% if block.in_base %} checked{% endif %}>Include this entry in the base résumé</label>
+      <label for="section-{{ block.id }}">Section</label><select id="section-{{ block.id }}" name="block.{{ block.id }}.section">{% for section in ['Experience','Projects','Education'] %}<option{% if section == block.section %} selected{% endif %}>{{ section }}</option>{% endfor %}</select>
       <label for="heading-{{ block.id }}">Role, project or qualification</label><input id="heading-{{ block.id }}" name="block.{{ block.id }}.heading" value="{{ block.heading }}" required>
       <label for="dates-{{ block.id }}">Dates</label><input id="dates-{{ block.id }}" name="block.{{ block.id }}.dates" value="{{ block.dates }}">
       {% for bullet in block.bullets %}<div class="achievement-entry">
         <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.enabled"{% if bullet.enabled %} checked{% endif %}>Available for tailoring · achievement {{ loop.index }}</label>
+        <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.base"{% if bullet.in_base %} checked{% endif %}>Include in the base résumé</label>
         <label class="sr-only" for="text-{{ bullet.id }}">Achievement {{ loop.index }}</label><textarea id="text-{{ bullet.id }}" name="bullet.{{ bullet.id }}.text" rows="3">{{ bullet.text }}</textarea>
         <label for="tags-{{ bullet.id }}" class="help">Tags, separated by commas</label><input id="tags-{{ bullet.id }}" name="bullet.{{ bullet.id }}.tags" value="{{ bullet.tags | join(', ') }}">
       </div>{% endfor %}

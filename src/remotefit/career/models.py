@@ -13,6 +13,7 @@ class Achievement(BaseModel):
     text: str = Field(min_length=1, max_length=10000)
     tags: list[str] = Field(default_factory=list)
     enabled: bool = True
+    in_base: bool = True
 
 
 class CareerBlock(BaseModel):
@@ -21,6 +22,7 @@ class CareerBlock(BaseModel):
     heading: str = Field(min_length=1, max_length=500)
     dates: str = Field(default="", max_length=200)
     bullets: list[Achievement] = Field(default_factory=list)
+    in_base: bool = True
 
 
 class CareerProfile(BaseModel):

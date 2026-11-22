@@ -13,7 +13,10 @@
   function text(message) { if (status) status.textContent = message; }
   async function preview() {
     const number = revision.value;
-    frame.src = `${base}/${selected}.pdf?revision=${number}&preview=1`;
+    document.querySelector('[data-export="resume"]').href = `${base}/resume.pdf?revision=${number}`;
+    document.querySelector('[data-export="cover"]').href = `${base}/cover.pdf?revision=${number}`;
+    document.querySelector('[data-export="both"]').href = `${base}/download.zip?revision=${number}`;
+    frame.src = `${base}/${selected}.pdf?revision=${number}&preview=1#toolbar=0&navpanes=0&view=FitH`;
     frame.title = `${selected === "resume" ? "Résumé" : "Cover letter"} PDF preview`;
     try {
       const response = await fetch(`${base}/page-count?revision=${number}&kind=resume`);
@@ -27,6 +30,7 @@
       document.querySelector('[data-export="resume"]').href = `${base}/resume.pdf?revision=${number}${overflow ? "&allow_overflow=1" : ""}`;
       document.querySelector('[data-export="resume"]').textContent = overflow ? "Export multi-page résumé" : "Résumé PDF";
       document.querySelector('[data-export="cover"]').href = `${base}/cover.pdf?revision=${number}`;
+      document.querySelector('[data-export="both"]').textContent = overflow ? "Download both (multi-page résumé)" : "Download both";
       document.querySelector('[data-export="both"]').href = `${base}/download.zip?revision=${number}${overflow ? "&allow_overflow=1" : ""}`;
     } catch { document.getElementById("page-status").textContent = "Preview unavailable. Your text is saved; try again after checking document length."; }
   }
@@ -56,7 +60,7 @@
       document.querySelectorAll('[data-run-form] input[name="revision"]').forEach(field => { field.value = revision.value; });
       text(`Saved · revision ${result.revision}`);
       preview();
-    } catch { dirty = true; text("Not saved. Check the connection, then use Save documents to retry."); }
+    } catch { dirty = true; text("Not saved. Check the connection, then use Save documents to retry."); return; }
     finally { saving = false; }
     if (dirty && !conflicted) timer = setTimeout(save, 800);
   }

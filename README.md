@@ -1,115 +1,122 @@
 # Actually Remote
 
-A public job search tool that reads employer ATS boards directly and explains
-remote hiring eligibility for each viewer. Product name: **Actually Remote**;
-Python package and operational CLI: `remotefit`.
+A local workspace for finding globally available remote jobs and preparing
+applications you can edit before sending. Browse employer ATS boards, keep your
+career history and achievement bank, generate tailored documents with your own
+Gemini key, and export a résumé and cover letter as PDFs.
 
-## Development
+## Run locally
 
-Python 3.15+, [uv](https://docs.astral.sh/uv/), no Node build step.
+Requires Python 3.15+, [uv](https://docs.astral.sh/uv/), and Pango for PDF rendering.
+There is no Node build step, account, email provider or hosted service to configure.
+
+On macOS, install the PDF system libraries with `brew install pango`. On Debian
+or Ubuntu, install `libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig`.
+The app uses bundled fonts and does not need Chrome for PDF export.
 
 ```sh
 uv sync
-uv run remotefit --help
-uv run remotefit db-upgrade
-uv run just check
 uv run remotefit serve
 ```
 
-If `just` is already on your PATH, `just check` works too. Development tools,
-including `just`, are declared in the uv development dependency group.
-Configuration comes from environment variables and the ignored local `.env`;
-see `.env.example` and [Mailtrap setup](docs/identity.md). There is
-no personal configuration file. The local SQLite database is gitignored.
-Sign-in and profile pages are available locally; `/healthz` remains the health endpoint.
+Open **http://localhost:8000**. The launcher applies migrations and binds to
+loopback. Configuration defaults work without a `.env`; `.env.example` lists the
+optional local settings. SQLite and personal files live in the ignored `data/`
+directory. Existing catalogues and saved work are retained.
 
-## Implementation status
-
-**P0 complete.** `uv sync`, `uv run remotefit --help`, and `just check` pass.
-**P1 complete.** Greenhouse, Lever and Ashby ingestion is implemented; the live
-acceptance run stored 4,779 jobs from 51 companies, with zero duplicate groups.
-The suite includes lint, formatting, Pyright and 131 tests. See the
-[ingestion report](docs/ingestion-report.md) for freshness, source failures and
-limits. **P2 complete:** magic links, Mailtrap-compatible SMTP, secure sessions,
-profiles/Audience, country selection, export/deletion and admin/cleanup commands.
-**P3 complete:** URL-driven search, filters, detail pane, triage, notes and saved
-searches. Search and accessibility evidence is in [P3 acceptance](docs/p3-report.md).
-P4 adds per-viewer inference and quoted evidence; see [P4 acceptance](docs/p4-report.md).
-See [implementation status](docs/implementation.md) and [decisions](docs/decisions.md).
-Do not deploy this scaffold as the public product.
-
-Dependencies are added as phases need them. Use `uv add` and commit `uv.lock`
-when dependencies change. Never use pip or
-requirements.txt. Commands for later phases will be registered when implemented.
-The browse UI is available at `/`; the scope column does not yet show personalized eligibility.
-
-## Ingestion
+To populate or refresh the catalogue:
 
 ```sh
-uv run remotefit db-upgrade
 uv run remotefit ingest
-uv run remotefit reparse --source greenhouse
 ```
 
-Run from the project root so the default seed path resolves. Ingestion uses
-fixed, audited public API hosts. No employer HTML is crawled. It records partial
-failures, never closes jobs from a failed run, caches unavailable boards, and
-retains compressed raw data for local reprocessing. Supply the real contact
-origin via BASE_URL before operating a public crawler.
+Greenhouse, Lever and Ashby boards are read through their public APIs. You can
+also import a supported ATS board through the app or paste any job description
+when creating an application. No employer application is submitted automatically.
 
-## Sign-in and profile
+## Prepare an application
 
-Copy `.env.example` to `.env` and fill in your Mailtrap integration settings.
-Then run `uv run remotefit serve` and open `http://localhost:8000/signin`.
-Mailtrap Sandbox captures the sign-in message in its inbox. If no `.env` is
-configured, the development console mailer prints the link locally. See
-[identity and security](docs/identity.md) for provider setup, limits and checks.
+1. Open **Career**. Import a base résumé and a longer achievement document as
+   Markdown, review the extracted facts and any date conflicts, then save.
+   Add/edit roles, projects, education, skills and as many achievements as useful.
+   Choose which entries belong in the concise base résumé separately from the
+   wider bank. Exclude achievements that should not be sent to the writer.
+2. Open **Settings** and enter your Gemini API key, preferred model and writing
+   guidance. A4 is the default; Letter is available for each application.
+3. Click **Generate application** on a job, or create an application from a pasted
+   description. The full stored description is used, rather than the public excerpt.
+4. Edit the Markdown beside the PDF preview. Edits autosave with revision history;
+   a normal Save button also works without JavaScript.
+5. Review the measured page count and source achievements, then download either
+   PDF or both in a ZIP. Open the employer’s application page and mark the job
+   applied when you have actually applied.
 
-## Browse and search
+The bank is separate from the short résumé: Gemini selects relevant achievements
+and lightly adapts their wording. Contact details, employers, titles, dates and
+education come from your saved facts. Generated wording still needs your review.
+
+Initial generation targets one page and performs at most two extra shortening
+passes. Later generation and **Fit to one page** produce separate candidates for
+review. They never silently replace manual edits. Overflow remains visible, and
+multi-page export requires an explicit choice. PDFs use fixed, readable typography.
+
+To stage existing files from the command line:
 
 ```sh
-uv run remotefit db-upgrade
-uv run remotefit reindex
-uv run remotefit serve
+uv run remotefit career-import /path/to/resume.md /path/to/master_achievements.md
 ```
 
-Open `http://localhost:8000/`. Use the profile to set optional default filters;
-all active search state is in the URL. Detail offers Save/Applied/Hide and private
-notes after sign-in. `/searches` manages saved searches. Press `?` for shortcuts.
-Additional checks: `just browser-check` (local Chrome/Playwright) and
-`just benchmark` (isolated 10k-job search fixture).
+Then review the proposal at `/career`. Originals stay untouched; this project
+has no runtime dependency on the original `resume-markdown` checkout.
 
-P4 adds audience-specific eligibility, quoted evidence, label filters and an
-inclusive eligibility-ranked default. Your existing profile preference still
-controls the lowest label for a fresh search; select **Restricted** to include all.
+## Local data and credentials
+
+The Gemini key is encrypted in SQLite using a private 32-byte key file at
+`data/.credentials.key` (next to the configured database). It is not displayed
+again, logged, included in document snapshots, or included in JSON exports.
+Keep this hidden file when moving or restoring the database. If it is missing,
+restore it or enter a replacement Gemini key in Settings.
+
+Career data and drafts stay local. Explicit generation/fitting sends the necessary
+text to Google using your key; interaction storage is disabled with `store=false`.
+Google’s API terms still govern processing. Browsing, editing and PDF export do
+not require a Gemini key or call an AI provider.
+
+For a complete local backup, stop the app and copy the database directory,
+including the hidden credential key. The database also contains document
+revisions and original import sources. Hiring preferences provide a JSON data
+export, excluding the saved Gemini credential. Historical encrypted backup tools
+remain available; their independent `BACKUP_KEY` is separate from the Gemini
+credential key.
+
+The app rejects multiple legacy account owners rather than merging private work.
+Export the desired legacy workspace before converting such a database. A fresh
+installation creates one internal owner only for existing schema compatibility;
+there is no sign-in flow.
+
+## Checks
 
 ```sh
-uv run remotefit reassess --all
-uv run remotefit label --job-id 123
-just evaluate
-just benchmark-eligibility
+uv run just check
+uv run just browser-check
 ```
 
-Reassessment uses stored ATS data and makes no requests. See
-[the P4 report](docs/p4-report.md) for development-set metrics and their limits.
+Browser checks use isolated synthetic data and a fake writer. They require local
+Chrome, `CHROME_PATH`, or `uv run playwright install chromium`. The automated
+suite makes no live Gemini calls. Acceptance evidence for the five implementation
+epochs is in [docs/local-epochs.md](docs/local-epochs.md).
 
-P5 deployment preparation targets **Kamal 2** with open sign-up and indexable clean
-public job pages. Admin health/takedowns, safe ATS imports, policy pages and encrypted
-backup/recovery are implemented. [Deployment and launch checklist](docs/deploy.md)
-contains the remaining host/domain/backup decisions; no public deployment is implied.
-
-```sh
-just deploy-check
-just restore-drill
-just container-check
-just load-check
-```
+For optional local containers, run `docker compose up --build`; the published
+port is bound to `127.0.0.1`. Old Kamal/public-launch documents describe the
+superseded hosted design and are not the current installation workflow.
 
 ## Third-party notices
 
-The application document renderer and résumé stylesheet are adapted from
+The document renderer and résumé stylesheet are adapted from
 [Mike Lee Williams’s resume-markdown](https://github.com/mikepqr/resume-markdown),
-including the local fork’s generation workflow. Its MIT copyright and full
-licence are bundled at `src/remotefit/documents/assets/resume-markdown-LICENSE.txt`.
-Modifications include local editing, sanitization, pagination and application
-integration. Existing vendored fonts and HTMX retain their own notices.
+including this workspace’s fork. Its full MIT copyright and licence notice is
+bundled with the adapted assets at
+[`src/remotefit/documents/assets/resume-markdown-LICENSE.txt`](src/remotefit/documents/assets/resume-markdown-LICENSE.txt).
+Modifications include sanitization, isolated rendering, pagination, editing and
+application integration. Bundled IBM Plex fonts retain their SIL OFL notice;
+HTMX retains its own notice.

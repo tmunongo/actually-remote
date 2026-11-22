@@ -4,5 +4,6 @@
 <form method="post" action="/applications"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
 <label for="company">Company</label><input id="company" name="company" required maxlength="300">
 <label for="job-title">Role title</label><input id="job-title" name="title" required maxlength="300">
+<label for="job-url">Employer application URL <span class="help">Optional.</span></label><input id="job-url" name="url" type="url" maxlength="2048">
 <label for="job-description">Full job description</label><textarea id="job-description" name="description" rows="16" required maxlength="100000"></textarea>
 <button name="generate" value="1">Generate application</button> <button class="secondary" name="generate" value="0">Start with my base résumé</button></form></section></BaseLayout>

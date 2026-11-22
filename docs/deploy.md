@@ -1,3 +1,7 @@
+> Historical hosted-deployment notes. The current release is a local workspace;
+> use the README or the loopback-only Docker Compose configuration. These old
+> launch gates and account/SMTP requirements do not govern the current work.
+
 # Deployment and recovery
 
 Kamal 2 is the primary deployment path, as selected by the human. Compose/Caddy

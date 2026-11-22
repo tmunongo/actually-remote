@@ -24,7 +24,7 @@
     <div class="country-banner">{% if viewer.signed_in %}<p><a href="/profile">Add your country in your profile</a> to personalize your working context.</p>{% else %}<p>Pick your country to see which roles are open to you.</p><CountryPicker viewer={{ viewer }} countries={{ countries }} compact={{ True }} query_string={{ browse.query_string }} />{% endif %}</div>
     {% endif %}
     <header class="results-header">
-      <div><p class="eyebrow">Employer boards · live listings</p><h1>Remote work ledger</h1></div>
+      <div><p class="eyebrow">Employer boards · live listings</p><h1>Remote jobs</h1></div>
       <p class="result-count" role="status" aria-live="polite">{{ "{:,}".format(browse.total) }} open jobs</p>
     </header>
     {% if browse.chips %}<ul class="filter-chips" aria-label="Active filters">{% for chip in browse.chips %}<li><a href="{{ chip.url }}" hx-get="{{ chip.url }}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">{{ chip.label }} <span aria-hidden="true">×</span><span class="sr-only"> — remove filter</span></a></li>{% endfor %}</ul>{% endif %}

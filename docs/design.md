@@ -1,3 +1,6 @@
+> Historical public-product specification. The local-first workflow in the README
+> and docs/local-epochs.md supersedes account, SMTP and hosted-launch requirements.
+
 # Actually Remote design specification — P2
 
 A working ledger for finding genuinely reachable jobs. Dense rows, strong type

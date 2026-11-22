@@ -1,9 +1,6 @@
-"""Offline browser regressions with an isolated DB, synthetic user and local server.
+"""Offline local-workspace browser acceptance; synthetic data and a fake writer."""
 
-Set CHROME_PATH or install Playwright Chromium. No real .env, SMTP, production
-accounts or external websites are used. Run with: uv run python scripts/browser_smoke.py
-"""
-
+import argparse
 import json
 import os
 import re
@@ -13,23 +10,79 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
+from pypdf import PdfReader
 
-from remotefit.auth.repository import AuthStore
-from remotefit.domain.eligibility import Assessment, EligibilityScope, Signal
+from remotefit.documents.gemini import FitProposal
 from remotefit.settings import Settings
-from remotefit.store.assessments import save
 from remotefit.store.database import build_engine
 from remotefit.store.migrate import migrate
 from remotefit.store.models import companies, jobs
+from remotefit.web.app import create_app
+
+ROOT = Path(__file__).parents[1]
+BASE_RESUME = """# Browser Person
+- <browser@example.org>
+A backend engineer building reliable services.
+## Experience
+### <span>Engineer, Browser Co</span> <span>2023 -- Present</span>
+- Built a useful API with Python.
+## Education
+### <span>Example College</span> <span>2018 -- 2022</span>
+- Computer Science.
+## Skills
+- Python, SQL
+"""
+BANK = """## Browser Co
+* **Tenure:** 2022 -- Present
+### Core achievements
+- Reduced processing time by 40% with Python.
+"""
 
 
-def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="remotefit-browser-") as directory:
+class SyntheticWriter:
+    async def complete(self, api_key, model, instruction, payload, schema):
+        if schema is FitProposal:
+            return json.dumps(
+                {
+                    "resume_md": (
+                        "# Browser Person\n\n- <browser@example.org>\n\n## Experience\n\n"
+                        "### <span>Engineer, Browser Co</span> "
+                        "<span>2023 -- Present</span>\n\n"
+                        "- Reduced processing time by 40% with Python."
+                    )
+                }
+            )
+        achievement = next(a for a in payload["achievements"] if "40%" in a["text"])
+        return json.dumps(
+            {
+                "summary": "A backend engineer building reliable services.",
+                "skill_indices": [0],
+                "achievements": [{"source_id": achievement["id"], "text": achievement["text"]}],
+                "cover_body": (
+                    "Dear Browser Co team,\n\nI build reliable Python services. "
+                    "I reduced processing time by 40% and would bring this "
+                    "practical experience to your team.\n\nBrowser Person"
+                ),
+            }
+        )
+
+
+def create_fixture_app():
+    Settings.model_config["env_file"] = None
+    app = create_app(Settings())
+    app.state.generation.writer = SyntheticWriter()
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshots", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="actually-remote-browser-") as temporary:
         Settings.model_config["env_file"] = None
         for field in Settings.model_fields.values():
             if isinstance(field.alias, str):
@@ -38,22 +91,17 @@ def main() -> None:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         base = f"http://localhost:{port}"
-        url = f"sqlite:///{directory}/browser.db"
-        os.environ.update(
-            DATABASE_URL=url,
-            REMOTEFIT_ENV="dev",
-            MAILER_BACKEND="console",
-            BASE_URL=base,
-            SECRET_KEY="isolated-browser-check-only-secret",
-        )
-        os.environ.pop("REMOTEFIT_DEV_AUTOLOGIN", None)
+        database = f"sqlite:///{temporary}/browser.db"
+        os.environ.update(DATABASE_URL=database, BASE_URL=base, REMOTEFIT_ENV="dev")
         migrate()
-        engine = build_engine(url)
-        now = datetime.now(UTC).isoformat()
+        engine = build_engine(database)
         with engine.begin() as conn:
             conn.execute(
                 companies.insert().values(
-                    id=1, name="Browser fixture", slug="browser-fixture", first_seen_at=now
+                    id=1,
+                    name="Browser Co",
+                    slug="browser-co",
+                    first_seen_at="2026-11-22T00:00:00+00:00",
                 )
             )
             conn.execute(
@@ -62,52 +110,31 @@ def main() -> None:
                     {
                         "id": n,
                         "company_id": 1,
-                        "source": "ashby" if n % 2 else "greenhouse",
+                        "source": "lever",
                         "external_id": str(n),
                         "title": f"Python Engineer {n}",
-                        "workplace_type": "remote",
-                        "role_family": "engineering",
-                        "seniority": "unknown",
                         "url": "https://example.invalid/job",
-                        "description_text": "Build reliable systems.",
-                        "description_html_safe": "<p>Build reliable systems.</p>",
+                        "apply_url": "https://example.invalid/apply",
+                        "workplace_type": "remote",
+                        "location_raw": "Worldwide",
+                        "description_text": (
+                            "Build reliable Python APIs and work with distributed teams."
+                        ),
+                        "description_html_safe": "<p>Build reliable Python APIs.</p>",
                         "content_hash": str(n),
-                        "first_seen_at": now,
-                        "last_seen_at": now,
+                        "first_seen_at": "2026-11-22T00:00:00+00:00",
+                        "last_seen_at": "2026-11-22T00:00:00+00:00",
                     }
                     for n in range(1, 31)
                 ],
             )
-        for job_id, scope, quote in [
-            (1, EligibilityScope(kind="countries", countries=frozenset({"US"})), "US only"),
-            (2, EligibilityScope(kind="worldwide"), "Work from anywhere in the world"),
-        ]:
-            save(
-                engine,
-                job_id,
-                Assessment(
-                    explicit=True,
-                    scope=scope,
-                    signals=[
-                        Signal(
-                            kind="geography",
-                            polarity=1,
-                            weight=3,
-                            snippet=quote,
-                            source_url="https://example.invalid/job",
-                            extractor="browser.fixture",
-                        )
-                    ],
-                ),
-            )
-        token = AuthStore(engine).issue("browser@example.org")
         engine.dispose()
         server = subprocess.Popen(
             [
                 sys.executable,
                 "-m",
                 "uvicorn",
-                "remotefit.web.app:create_app",
+                "scripts.browser_smoke:create_fixture_app",
                 "--factory",
                 "--host",
                 "127.0.0.1",
@@ -115,7 +142,7 @@ def main() -> None:
                 str(port),
                 "--no-access-log",
             ],
-            cwd=directory,
+            cwd=ROOT,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -128,14 +155,16 @@ def main() -> None:
                     pass
                 time.sleep(0.1)
             else:
-                raise RuntimeError("Local test server did not start")
+                raise RuntimeError("Browser fixture server did not start")
             chrome = os.environ.get("CHROME_PATH") or shutil.which("chromium")
             mac = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
             if not chrome and mac.exists():
                 chrome = str(mac)
-            with sync_playwright() as p:
-                browser = p.chromium.launch(executable_path=chrome, headless=True)
-                context = browser.new_context(viewport={"width": 1500, "height": 950})
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+                context = browser.new_context(
+                    viewport={"width": 1500, "height": 1000}, accept_downloads=True
+                )
                 page = context.new_page()
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
@@ -145,84 +174,124 @@ def main() -> None:
                         errors.append(message.text) if message.type == "error" else None
                     ),
                 )
-                page.goto(base + "/jobs/1?country=ZW", wait_until="networkidle")
-                expect(page.locator("#evidence")).to_contain_text("Restricted 3%")
-                page.goto(base + "/jobs/1?country=US", wait_until="networkidle")
-                expect(page.locator("#evidence")).to_contain_text("Confirmed 97%")
-                page.goto(
-                    base + "/?country=ZW&sort=eligibility&selected=2", wait_until="networkidle"
+                page.goto(base + "/career")
+                page.locator("#base-import").fill(BASE_RESUME)
+                page.locator("#bank-import").fill(BANK)
+                page.get_by_role("button", name="Review import", exact=True).click()
+                expect(page.get_by_text("Review your import", exact=True)).to_be_visible()
+                expect(page.get_by_text("Base dates retained.", exact=False)).to_be_visible()
+                page.get_by_role("button", name="Accept import & save career").click()
+                expect(page).to_have_url(base + "/career?saved=1")
+                page.goto(base + "/settings")
+                page.locator("#api-key").fill("synthetic-browser-key")
+                page.get_by_role("button", name="Save settings").click()
+                expect(page.get_by_text("Settings saved.")).to_be_visible()
+                expect(page.locator("#api-key")).to_have_value("")
+                page.goto(base + "/profile")
+                page.select_option("#resident-country", "ZW")
+                page.get_by_role("button", name="Save profile", exact=True).click()
+                page.goto(base + "/?workplace=remote&selected=1")
+                expect(page.locator("[data-job-row]").first).to_be_visible()
+                if args.screenshots:
+                    args.screenshots.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(args.screenshots / "jobs-desktop.png"), full_page=True)
+                page.goto(base + "/jobs/1")
+                page.get_by_role("button", name="Generate application", exact=True).click()
+                expect(page.locator("#resume-markdown")).to_have_value(
+                    re.compile("Reduced processing time by 40%"), timeout=30000
                 )
-                expect(page.locator("[data-job-row]").first).to_have_attribute("data-job-row", "2")
-                expect(page.locator("#evidence")).to_contain_text("Work from anywhere in the world")
-                expect(page.locator('link[href="/components/EligibilityMark.css"]')).to_have_count(
-                    1
+                expect(page.locator("#generation-status")).to_contain_text("Ready")
+                editor = page.locator("#resume-markdown")
+                old_revision = page.locator('#document-editor input[name="revision"]').input_value()
+                editor.fill(editor.input_value() + "\n\nThis sentence is my own.")
+                expect(page.locator('#document-editor input[name="revision"]')).not_to_have_value(
+                    old_revision, timeout=30000
                 )
-                page.screenshot(path="/private/tmp/actually-remote-p4-desktop.png", full_page=True)
-                page.goto(base + "/?workplace=remote&sort=newest", wait_until="networkidle")
-                expect(page.locator("[data-job-row]")).to_have_count(25)
-                page.get_by_role("link", name="Next 25 jobs →", exact=True).click()
-                expect(page.locator("[data-job-row]")).to_have_count(5)
-                page.reload(wait_until="networkidle")
-                expect(page.locator("[data-job-row]")).to_have_count(5)
-                page.get_by_role("link", name="First page", exact=True).click()
-                expect(page.locator("[data-job-row]")).to_have_count(25)
-                page.locator(".job-link").first.click()
-                expect(page.locator("#detail-panel h2")).to_contain_text("Python Engineer")
-                page.go_back(wait_until="networkidle")
-                expect(page.locator("#detail-panel h2")).to_have_text("Choose a role")
-                page.locator("#source-filter").select_option("ashby")
-                expect(page).to_have_url(re.compile("source=ashby"))
-                page.locator("#search").fill("Python")
-                expect(page).to_have_url(re.compile("q=Python"))
-                assert "source=ashby" in page.url
-                page.goto(base + "/signin/confirm?token=" + token)
-                page.get_by_role("button", name="Sign in to Actually Remote", exact=True).click()
-                page.wait_for_url("**/profile")
-                page.goto(base + "/?workplace=remote&sort=newest")
-                page.locator("h1").click()
-                page.keyboard.press("j")
-                selected = page.locator(".is-keyboard-selected").get_attribute("data-job-row")
-                for key, label in (("a", "Applied"), ("s", "Saved")):
-                    page.keyboard.press(key)
-                    expect(
-                        page.locator(f'[data-job-row="{selected}"] .personal-mark')
-                    ).to_contain_text(label)
-                expect(page.locator(".htmx-settling")).to_have_count(0)
-                page.keyboard.press("?")
-                expect(page.locator("#shortcut-help")).to_be_visible()
-                page.get_by_role("button", name="Close shortcuts").click()
+                expect(page.locator("#save-status")).to_contain_text("Saved")
+                with page.expect_download() as download:
+                    page.locator('[data-export="resume"]').click()
+                pdf_path = download.value.path()
+                assert "This sentence is my own" in "".join(
+                    p.extract_text() for p in PdfReader(str(pdf_path)).pages
+                )
+                if args.screenshots:
+                    page.evaluate("scrollTo(0,0)")
+                    page.screenshot(path=str(args.screenshots / "editor-desktop.png"))
+                current_url = page.url
+                page.get_by_role("button", name="Fit to one page", exact=True).click()
+                expect(page.get_by_role("link", name="Review candidate").first).to_be_visible(
+                    timeout=30000
+                )
+                expect(page.locator("#resume-markdown")).to_contain_text("This sentence is my own")
+                page.get_by_role("link", name="Review candidate").first.click()
+                expect(page.get_by_text("Review proposed changes", exact=True)).to_be_visible()
+                expect(page.locator(".document-diff")).to_contain_text("This sentence is my own")
+                page.get_by_role("button", name="Use this version", exact=True).click()
+                expect(page.locator("#resume-markdown")).not_to_contain_text(
+                    "This sentence is my own"
+                )
+                page.get_by_role("button", name="Cover letter", exact=True).click()
+                expect(page.locator("#cover-markdown")).to_be_visible()
+                expect(page.locator("#cover-markdown")).to_contain_text("Dear Browser Co team")
+                with page.expect_download() as download:
+                    page.locator('[data-export="both"]').click()
+                import zipfile
+
+                with zipfile.ZipFile(str(download.value.path())) as archive:
+                    assert set(archive.namelist()) == {"resume.pdf", "cover_letter.pdf"}
+                page.get_by_role("button", name="Mark as applied", exact=True).click()
+                expect(page.locator(".application-progress")).to_contain_text("Applied")
+                page.goto(base + "/applications")
+                expect(page.locator(".application-list")).to_contain_text("Applied")
                 page.set_viewport_size({"width": 390, "height": 844})
-                assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
-                page.locator(".job-link").first.click()
-                expect(page).to_have_url(re.compile("/jobs/"))
-                plain = browser.new_context(
-                    storage_state=context.storage_state(), java_script_enabled=False
+                page.goto(base + "/jobs/1")
+                expect(
+                    page.get_by_role("button", name="Generate application", exact=True)
+                ).to_be_visible()
+                apply = page.locator(".apply-link")
+                assert apply.evaluate(
+                    "e => getComputedStyle(e).color !== getComputedStyle(e).backgroundColor"
                 )
-                nojs = plain.new_page()
-                nojs.goto(base + f"/jobs/{selected}")
-                nojs.locator("#job-note").fill("No-JavaScript browser check")
+                assert page.locator('.state-buttons button[aria-pressed="false"]').first.evaluate(
+                    "e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)'"
+                )
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if args.screenshots:
+                    page.screenshot(path=str(args.screenshots / "job-mobile.png"), full_page=True)
+                page.goto(current_url)
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if args.screenshots:
+                    page.screenshot(
+                        path=str(args.screenshots / "editor-mobile.png"), full_page=True
+                    )
+                nojs_context = browser.new_context(java_script_enabled=False)
+                nojs = nojs_context.new_page()
+                nojs.goto(current_url)
+                nojs.locator("#cover-markdown").fill(
+                    "# Browser Person\n\nA letter edited without JavaScript."
+                )
+                nojs.get_by_role("button", name="Save documents", exact=True).click()
+                expect(nojs.locator("#cover-markdown")).to_contain_text("edited without JavaScript")
+                nojs.goto(base + "/jobs/1")
+                nojs.locator("#job-note").fill("Private local note.")
                 nojs.get_by_role("button", name="Save note", exact=True).click()
-                expect(nojs.locator("#job-note")).to_have_value("No-JavaScript browser check")
-                nojs.goto(base + "/?source=ashby&workplace=remote&sort=newest")
-                nojs.locator(".saved-section > summary").click()
-                nojs.locator("#search-name").fill("Browser fixture search")
-                nojs.get_by_role("button", name="Save search", exact=True).click()
-                expect(nojs).to_have_url(base + "/searches")
-                nojs.get_by_role("link", name="Browser fixture search", exact=True).click()
-                assert "source=ashby" in nojs.url
+                expect(nojs.locator("#job-note")).to_have_value("Private local note.")
                 assert not errors, errors
                 browser.close()
             print(
                 json.dumps(
                     {
                         "status": "passed",
-                        "sign_in": True,
-                        "personal_eligibility_and_evidence": True,
-                        "history": True,
-                        "search_filters": True,
-                        "keyboard_state": True,
-                        "mobile_detail": True,
-                        "no_js_notes_and_searches": True,
+                        "local_import_review": True,
+                        "encrypted_settings_form": True,
+                        "job_generation": True,
+                        "autosave_and_pdf_content": True,
+                        "fitting_review": True,
+                        "zip_download": True,
+                        "explicit_application_progress": True,
+                        "mobile_without_overflow": True,
+                        "native_no_js_editing": True,
+                        "console_errors": errors,
                     }
                 )
             )

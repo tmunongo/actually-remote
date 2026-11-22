@@ -5,9 +5,11 @@
   "encrypted_at_rest": true,
   "full_schema_integrity": true,
   "fts_restored": true,
+  "career_and_document_revisions_restored": true,
+  "credential_decrypts_with_separate_local_key": true,
   "accounts_and_profiles_restored": true,
   "sessions_and_login_tokens_revoked": true,
   "source_unchanged": true,
-  "archive_bytes": 417844,
+  "archive_bytes": 454708,
   "method": "Synthetic data only; ephemeral random backup key; no real .env, account data, SMTP or production destination."
 }

@@ -1,74 +1,19 @@
-x-app: &app
-  build: .
-  image: actually-remote:local
-  restart: unless-stopped
-  env_file: .env
-  environment: &environment
-    REMOTEFIT_ENV: prod
-    DATABASE_URL: sqlite:////data/actually-remote.db
-    BACKUP_DIRECTORY: /backups
-  volumes:
-    - catalog:/data
-  read_only: true
-  tmpfs:
-    - /tmp:mode=1777,size=64m
-  cap_drop: [ALL]
-  security_opt: [no-new-privileges:true]
-  logging:
-    driver: json-file
-    options:
-      max-size: 10m
-      max-file: "3"
 services:
   web:
-    <<: *app
-    networks:
-      internal:
-        ipv4_address: 172.30.65.3
+    build: .
+    image: actually-remote:local
+    ports:
+      - "127.0.0.1:8000:8000"
     environment:
-      <<: *environment
-      TRUSTED_PROXY_IPS: '["172.30.65.2"]'
-      BACKUP_KEY: ""
-    expose: ["8000"]
-  ingest:
-    <<: *app
-    command: [remotefit, worker, --role, ingest]
-    environment:
-      <<: *environment
-      BACKUP_KEY: ""
-    healthcheck:
-      disable: true
-    networks: [internal]
-  backup:
-    <<: *app
-    command: [remotefit, worker, --role, backup]
+      DATABASE_URL: sqlite:////data/actually-remote.db
+      BASE_URL: http://localhost:8000
+      REMOTEFIT_ENV: dev
     volumes:
       - catalog:/data
-      - ${BACKUP_HOST_PATH:?Set BACKUP_HOST_PATH to your encrypted backup destination}:/backups
-    healthcheck:
-      disable: true
-    networks: [internal]
-  proxy:
-    image: caddy:2.11.9
-    restart: unless-stopped
-    environment:
-      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    networks:
-      internal:
-        ipv4_address: 172.30.65.2
-    logging:
-      driver: none
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
 volumes:
   catalog:
-  caddy_data:
-  caddy_config:
-networks:
-  internal:
-    ipam:
-      config:
-        - subnet: 172.30.65.0/24

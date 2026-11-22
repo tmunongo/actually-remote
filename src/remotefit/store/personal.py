@@ -157,6 +157,14 @@ class PersonalStore:
                 .on_conflict_do_update(index_elements=["user_id", "job_id"], set_=changes)
             )
             if status == "applied":
+                conn.execute(
+                    update(application_drafts)
+                    .where(
+                        application_drafts.c.user_id == user_id,
+                        application_drafts.c.job_id == job_id,
+                    )
+                    .values(status="applied", updated_at=instant())
+                )
                 prior = conn.execute(
                     select(applications.c.id)
                     .where(applications.c.user_id == user_id, applications.c.job_id == job_id)

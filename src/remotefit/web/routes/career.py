@@ -69,6 +69,7 @@ async def save_career(request: Request):
                             id=bullet.id,
                             text=text,
                             enabled=form.get(f"bullet.{bullet.id}.enabled") == "on",
+                            in_base=form.get(f"bullet.{bullet.id}.base") == "on",
                             tags=[
                                 t.strip()
                                 for t in str(form.get(f"bullet.{bullet.id}.tags", "")).split(",")
@@ -77,7 +78,7 @@ async def save_career(request: Request):
                         )
                     )
             bullets += [
-                Achievement(text=t.strip())
+                Achievement(text=t.strip(), in_base=False)
                 for t in str(form.get(prefix + ".new", "")).splitlines()
                 if t.strip()
             ]
@@ -87,6 +88,8 @@ async def save_career(request: Request):
                         "heading": str(form.get(prefix + ".heading", block.heading)),
                         "dates": str(form.get(prefix + ".dates", block.dates)),
                         "bullets": bullets,
+                        "in_base": form.get(prefix + ".base") == "on",
+                        "section": str(form.get(prefix + ".section", block.section)),
                     }
                 )
             )

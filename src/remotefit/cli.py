@@ -78,19 +78,6 @@ def reparse(source: str) -> None:
         engine.dispose()
 
 
-@app.command("create-admin")
-def create_admin(email: str) -> None:
-    """Grant administrator access. Email ownership still requires magic-link sign-in."""
-    from remotefit.auth.repository import AuthStore
-
-    engine = build_engine(Settings().database_url)
-    try:
-        AuthStore(engine).create_admin(email)
-        typer.echo("Administrator access configured.")
-    finally:
-        engine.dispose()
-
-
 @app.command("purge-expired")
 def purge_expired() -> None:
     """Remove expired sessions and expired/used login tokens."""
@@ -229,30 +216,6 @@ def worker_command(role: str = "ingest", once: bool = False) -> None:
     run(role, once=once)
 
 
-@app.command("production-serve")
-def production_serve() -> None:
-    """One Uvicorn worker; exact trusted proxy IPs, no raw request-line logs."""
-    import uvicorn
-
-    settings = Settings()
-    if settings.environment != "prod":
-        raise typer.BadParameter("production-serve requires REMOTEFIT_ENV=prod; use serve locally")
-    uvicorn.run(
-        "remotefit.web.app:create_app",
-        factory=True,
-        host="0.0.0.0",
-        port=8000,
-        workers=1,
-        proxy_headers=True,
-        forwarded_allow_ips=settings.trusted_proxy_ips,
-        access_log=False,
-    )
-
-
-if __name__ == "__main__":
-    app()
-
-
 @app.command("career-import")
 def career_import(resume: Path, achievements: Path) -> None:
     """Stage local Markdown files for review at /career; originals stay untouched."""
@@ -268,3 +231,7 @@ def career_import(resume: Path, achievements: Path) -> None:
         typer.echo("Import staged. Open /career to review facts and save.")
     finally:
         engine.dispose()
+
+
+if __name__ == "__main__":
+    app()

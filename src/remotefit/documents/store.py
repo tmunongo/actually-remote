@@ -94,7 +94,15 @@ class DocumentStore:
             return [
                 dict(r)
                 for r in conn.execute(
-                    select(drafts)
+                    select(
+                        drafts,
+                        select(runs.c.status)
+                        .where(runs.c.draft_id == drafts.c.id)
+                        .order_by(runs.c.id.desc())
+                        .limit(1)
+                        .scalar_subquery()
+                        .label("generation_status"),
+                    )
                     .where(drafts.c.user_id == owner)
                     .order_by(drafts.c.updated_at.desc())
                 ).mappings()

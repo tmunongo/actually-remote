@@ -60,7 +60,7 @@ def test_review_does_not_activate_until_saved_and_stale_writes_are_rejected(loca
     proposal = import_career(BASE_RESUME, BANK)
     store.stage(owner, proposal)
     profile, revision, pending = store.get(owner)
-    assert not profile.name and revision == 0 and pending
+    assert not profile.name and revision == 1 and pending
     store.save(
         owner, CareerProfile.model_validate(pending["profile"]), revision, accept_import=True
     )
@@ -115,3 +115,36 @@ def test_career_review_and_settings_native_form_flow(local):
         )
         assert response.status_code == 200 and "Settings saved" in response.text
         assert "synthetic-key" not in response.text
+
+
+def test_base_resume_remains_short_while_bank_is_available_for_tailoring():
+    from remotefit.documents.composing import compose_resume
+
+    profile = CareerProfile.model_validate(import_career(BASE_RESUME, BANK)["profile"])
+    base = compose_resume(profile)
+    assert "Built a useful API" in base
+    assert "40%" not in base
+    source = profile.blocks[0].bullets[1]
+    tailored = compose_resume(profile, {source.id: source.text})
+    assert "40%" in tailored and "Example College" in tailored
+
+
+def test_new_import_invalidates_an_older_review_form(local):
+    app, owner = local
+    store = app.state.career
+    proposal = import_career(BASE_RESUME, BANK)
+    store.stage(owner, proposal)
+    _, old, _ = store.get(owner)
+    store.stage(owner, proposal)
+    with pytest.raises(Conflict):
+        store.save(
+            owner, CareerProfile.model_validate(proposal["profile"]), old, accept_import=True
+        )
+
+
+def test_import_keeps_wrapped_achievement_text():
+    source = BASE_RESUME.replace(
+        "- Built a useful API.", "- Built a useful API\n  with careful error handling."
+    )
+    profile = CareerProfile.model_validate(import_career(source, "")["profile"])
+    assert profile.blocks[0].bullets[0].text == "Built a useful API with careful error handling."

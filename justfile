@@ -37,5 +37,5 @@ deploy-check:
     uv run python scripts/check_deploy.py
 
 container-check:
-    docker build -t actually-remote:p5 .
+    docker build -t actually-remote:local .
     uv run python scripts/container_smoke.py

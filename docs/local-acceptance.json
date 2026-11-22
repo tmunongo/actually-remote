@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-22",
+  "status": "passed",
+  "pytest_cases": 214,
+  "ruff": true,
+  "pyright": true,
+  "browser": {
+    "synthetic_only": true,
+    "desktop_mobile_no_js": true,
+    "console_errors": 0,
+    "manual_edits_in_export": true,
+    "candidate_review": true
+  },
+  "container": {
+    "loopback_port": true,
+    "nonroot_readonly": true,
+    "pdf_embeds_bundled_font": true
+  },
+  "restore": {
+    "career_and_revisions": true,
+    "credential_with_separate_key": true
+  },
+  "wheel": {
+    "notice_stylesheet_font_packaged": true
+  },
+  "live_gemini_probe": {
+    "status": "passed",
+    "synthetic_text_only": true,
+    "store": false,
+    "personal_career_data_sent": false
+  }
+}

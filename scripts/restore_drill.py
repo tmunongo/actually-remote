@@ -10,6 +10,9 @@ from pathlib import Path
 from sqlalchemy import func, select
 
 from remotefit.auth.repository import AuthStore
+from remotefit.career.models import CareerProfile, WritingSettings
+from remotefit.career.store import CareerStore
+from remotefit.documents.store import DocumentStore
 from remotefit.domain.search import SearchParams
 from remotefit.ops.backup import backup, restore
 from remotefit.services.assessment import reassess
@@ -60,6 +63,29 @@ def main():
         reassess(engine)
         raw, auth = AuthStore(engine).dev_login("restore-drill@example.org")
         AuthStore(engine).issue("another-synthetic@example.org")
+        career = CareerStore(engine)
+        career.save(
+            auth.user.id, CareerProfile(name="Restore Example", summary="Synthetic career fact."), 0
+        )
+        career.set_preferences(auth.user.id, WritingSettings(), "synthetic-restore-key")
+        draft_id = DocumentStore(engine).create(
+            auth.user.id,
+            {
+                "company": "Restore fixture",
+                "title": "Engineer",
+                "description": "Synthetic job description.",
+            },
+            career.get(auth.user.id)[0],
+            "A4",
+        )
+        DocumentStore(engine).save(
+            auth.user.id,
+            draft_id,
+            1,
+            "# Restore Example\n\nMy saved revision.",
+            "Synthetic letter.",
+            "A4",
+        )
         # Leave the source engine alive: the backup must include committed WAL data.
         key = base64.urlsafe_b64encode(os.urandom(32)).decode()
         archive = backup(url, root / "encrypted", key)
@@ -77,6 +103,12 @@ def main():
             SQLiteSearchIndex(restored).search(SearchParams(q="python"), user_id=None)["total"]
             == 100
         )
+        assert CareerStore(restored).get(auth.user.id)[0].summary == "Synthetic career fact."
+        assert CareerStore(restored).api_key(auth.user.id) == "synthetic-restore-key"
+        assert (
+            DocumentStore(restored).revision(auth.user.id, draft_id)["cover_md"]
+            == "Synthetic letter."
+        )
         assert AuthStore(restored).resolve(raw) is None
         assert AuthStore(engine).resolve(raw) is not None
         with engine.connect() as conn:
@@ -88,6 +120,8 @@ def main():
             "encrypted_at_rest": True,
             "full_schema_integrity": True,
             "fts_restored": True,
+            "career_and_document_revisions_restored": True,
+            "credential_decrypts_with_separate_local_key": True,
             "accounts_and_profiles_restored": True,
             "sessions_and_login_tokens_revoked": True,
             "source_unchanged": True,

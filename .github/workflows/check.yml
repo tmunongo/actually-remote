@@ -16,8 +16,11 @@ jobs:
         with:
           version: "0.13.7"
           enable-cache: true
+      - run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig
       - run: uv sync --frozen --python 3.15
       - run: uv run just check
+      - run: uv run playwright install --with-deps chromium
+      - run: uv run just browser-check
       - run: uv run python scripts/restore_drill.py
-      - run: docker build -t actually-remote:p5 .
+      - run: docker build -t actually-remote:local .
       - run: uv run python scripts/container_smoke.py

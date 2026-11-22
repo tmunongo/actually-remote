@@ -12,7 +12,19 @@ def plain(value: str) -> str:
 
 
 def lines(value: str) -> list[str]:
-    return re.sub(r"<!--.*?-->", "", value, flags=re.S).splitlines()
+    folded: list[str] = []
+    in_bullet = False
+    for raw in re.sub(r"<!--.*?-->", "", value, flags=re.S).splitlines():
+        stripped = raw.strip()
+        if re.match(r"^[-*] ", stripped):
+            folded.append(raw)
+            in_bullet = True
+        elif in_bullet and stripped and not stripped.startswith(("#", "---", "```")):
+            folded[-1] += " " + stripped
+        else:
+            folded.append(raw)
+            in_bullet = False
+    return folded
 
 
 def parse_resume(source: str) -> CareerProfile:
@@ -108,7 +120,7 @@ def import_career(base: str, bank: str) -> dict:
             if not matched_parent and not heading.lower().startswith(("key ", "core ")):
                 current = _match(profile, heading)
                 if current is None:
-                    current = CareerBlock(section=section, heading=heading)
+                    current = CareerBlock(section=section, heading=heading, in_base=False)
                     profile.blocks.append(current)
                     warnings.append(f"Check the heading and dates for {heading}.")
             category = heading
@@ -131,7 +143,9 @@ def import_career(base: str, bank: str) -> dict:
                 if key in {"Role", "Environment", "Tech Stack", "Focus", "Location", "Degree"}:
                     continue
             if text and text not in {b.text for b in current.bullets}:
-                current.bullets.append(Achievement(text=text, tags=[category] if category else []))
+                current.bullets.append(
+                    Achievement(text=text, tags=[category] if category else [], in_base=False)
+                )
     return {
         "profile": profile.model_dump(),
         "warnings": warnings,

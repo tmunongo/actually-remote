@@ -24,5 +24,5 @@ def policy(request: Request):
 
 
 # Explicit public routes cannot shadow admin, profile or future catalog paths.
-for name in PAGES:
+for name in ("estimates",):
     router.add_api_route(f"/{name}", policy, methods=["GET"], name=name)

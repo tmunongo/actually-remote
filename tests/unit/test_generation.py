@@ -276,3 +276,65 @@ def test_job_generate_uses_full_stored_description_and_does_not_mark_applied(loc
         assert client.get(f"/applications/{newest['id']}/generation-status").status_code == 200
         with app.state.engine.connect() as conn:
             assert conn.execute(select(func.count()).select_from(applications)).scalar_one() == 0
+
+
+@pytest.mark.parametrize("bad", ["unknown-source", "invented-metric"])
+def test_unknown_sources_and_invented_metrics_are_rejected(local, bad):
+    app, owner, draft, source = local
+
+    class InvalidWriter(Writer):
+        async def complete(self, api_key, model, instruction, payload, schema):
+            output = json.loads(
+                await super().complete(api_key, model, instruction, payload, schema)
+            )
+            if bad == "unknown-source":
+                output["achievements"][0]["source_id"] = "not-in-the-bank"
+            else:
+                output["achievements"][0]["text"] = "Reduced processing time by 999%."
+            return json.dumps(output)
+
+    generation = Generation(app.state.documents, app.state.career, InvalidWriter(source))
+
+    async def exercise():
+        generation.start(owner, draft, 1)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert app.state.documents.runs(owner, draft)[0]["status"] == "failed"
+    assert app.state.documents.revision(owner, draft)["number"] == 1
+
+
+def test_one_page_fitting_budget_is_bounded_and_remaining_overflow_is_visible(local):
+    app, owner, draft, source = local
+
+    saved = app.state.documents.get(owner, draft)
+    profile = CareerProfile.model_validate_json(saved["career_snapshot_json"])
+    second = Achievement(text="Built reliable production services.")
+    profile.blocks[0].bullets.append(second)
+    draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
+
+    class LongWriter(Writer):
+        async def complete(self, api_key, model, instruction, payload, schema):
+            output = json.loads(
+                await super().complete(api_key, model, instruction, payload, schema)
+            )
+            output["summary"] = "Practical backend systems engineering experience. " * 30
+            output["achievements"][0]["text"] = (
+                "Built reliable production systems and improved performance. " * 45
+            )
+            output["achievements"].append(
+                {"source_id": second.id, "text": output["achievements"][0]["text"]}
+            )
+            return json.dumps(output)
+
+    writer = LongWriter(source)
+    generation = Generation(app.state.documents, app.state.career, writer)
+
+    async def exercise():
+        generation.start(owner, draft, 1)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert writer.calls == 3
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "ready" and "still needs shortening" in run["message"]

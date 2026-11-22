@@ -24,7 +24,12 @@ class CareerStore:
     def __init__(self, engine: Engine):
         self.engine = engine
         database = make_url(str(engine.url)).database
-        self.key_path = Path(database or "data/local.db").resolve().parent / ".credentials.key"
+        self.key_path = (
+            Path(database if database and database != ":memory:" else "data/local.db")
+            .resolve()
+            .parent
+            / ".credentials.key"
+        )
         self.lock = Lock()
 
     def get(self, owner: int) -> tuple[CareerProfile, int, dict | None]:
@@ -46,9 +51,13 @@ class CareerStore:
         with self.engine.begin() as conn:
             conn.execute(
                 insert(career_profiles)
-                .values(user_id=owner, pending_json=json.dumps(proposal))
+                .values(user_id=owner, revision=1, pending_json=json.dumps(proposal))
                 .on_conflict_do_update(
-                    index_elements=["user_id"], set_={"pending_json": json.dumps(proposal)}
+                    index_elements=["user_id"],
+                    set_={
+                        "pending_json": json.dumps(proposal),
+                        "revision": career_profiles.c.revision + 1,
+                    },
                 )
             )
 

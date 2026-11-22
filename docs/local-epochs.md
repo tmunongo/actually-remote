@@ -24,3 +24,19 @@ Job-page generation uses the full stored description; pasted descriptions work i
 
 Verification: 208 tests, Ruff and Pyright passed. Synthetic writer tests cover selection, provenance, edits during generation, fitting review, malformed output, missing keys, quota redaction, interruption, stateless SDK parameters and the job-page trigger using the full description. No live Gemini call has been made: a key has not been configured in the new local workspace.
 
+## Epoch 5
+
+Completed application progress and employer links, document-status labels, base-résumé selection independent of the larger bank, editable import categories, wrapped-bullet preservation and stale-import protection. Generation/fitting comparisons include both documents. Explicit multi-page export is labelled in the editor and ZIP controls. Updated local installation, Docker Compose and CI; historical hosted specifications are marked superseded.
+
+Visual/browser review caught and fixed CSS layer ordering affecting mobile control contrast and updated the inline PDF viewer to fit the page width. A PDF font-resource check caught the WeasyPrint 70 URL-fetch response change; the renderer now uses a restricted URLFetcher, a shared FontConfiguration and the actual bundled font, rather than system fallback fonts.
+
+Final verification on 2026-11-22:
+
+- Ruff lint/format and Pyright passed; all **214 pytest cases** passed.
+- Offline Chrome acceptance passed: import review, settings, full job generation with a fake writer, autosave, exported human edits, candidate review, ZIP contents, explicit applied state, mobile layout/contrast and no-JavaScript editing/notes. No console errors.
+- Final local container built and passed migration/form/PDF checks as a non-root process with a read-only filesystem and loopback-only published port. Its PDF embeds the bundled font.
+- Encrypted full-schema restore passed for catalogue, career data, document revisions and credential decryption using the separately retained machine key.
+- The wheel built offline and includes the MIT notice, adapted stylesheet and bundled font.
+- A live Gemini structured-output probe passed using the key configured in the local workspace. It used synthetic text only, with interaction storage disabled; no personal career data was sent.
+
+The original input files remain untouched. The reviewed-import proposal contains 13 blocks and 67 achievements; base selection retains 11 source achievements, and its A4 preview fits one page with the bundled font. Existing saved career/profile/key settings were preserved. A pre-integration database copy remains in the ignored data directory. The private credential key and all personal source/output data remain outside git.
