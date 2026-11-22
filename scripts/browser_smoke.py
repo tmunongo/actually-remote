@@ -91,6 +91,15 @@ def create_fixture_app():
     return app
 
 
+def assert_document_tab_spacing(page):
+    assert page.get_by_role("group", name="Document", exact=True).evaluate(
+        """group => {
+            const [resume, cover] = group.querySelectorAll('button');
+            return cover.getBoundingClientRect().left - resume.getBoundingClientRect().right >= 8;
+        }"""
+    ), "Résumé and Cover letter buttons must have a visible gap"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--screenshots", type=Path)
@@ -217,6 +226,7 @@ def main():
                     re.compile("Reduced processing time by 40%"), timeout=30000
                 )
                 expect(page.locator("#generation-status")).to_contain_text("Ready")
+                assert_document_tab_spacing(page)
                 editor = page.locator("#resume-markdown")
                 old_revision = page.locator('#document-editor input[name="revision"]').input_value()
                 editor.fill(editor.input_value() + "\n\nThis sentence is my own.")
@@ -276,6 +286,7 @@ def main():
                     page.screenshot(path=str(args.screenshots / "job-mobile.png"), full_page=True)
                 page.goto(current_url)
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert_document_tab_spacing(page)
                 if args.screenshots:
                     page.screenshot(
                         path=str(args.screenshots / "editor-mobile.png"), full_page=True
@@ -298,6 +309,7 @@ def main():
                 expect(page.locator("#generation-status")).to_contain_text("high demand")
                 assert "PRIVATE_CAREER_TEXT" not in page.locator("#generation-status").inner_text()
                 page.get_by_role("button", name="Retry generation", exact=True).click()
+                expect(page.locator("#generation-status")).not_to_contain_text("HTTP 503")
                 expect(page.get_by_role("link", name="Review candidate").first).to_be_visible(
                     timeout=30000
                 )
@@ -306,6 +318,10 @@ def main():
                 expect(page.locator("#resume-markdown")).to_have_value(
                     re.compile("Reduced processing time by 40%")
                 )
+                expect(page.locator("#generation-status .error")).to_have_count(0)
+                if args.screenshots:
+                    page.set_viewport_size({"width": 1500, "height": 1000})
+                    page.screenshot(path=str(args.screenshots / "editor-after-retry.png"))
                 assert not errors, errors
                 browser.close()
             print(
@@ -322,6 +338,8 @@ def main():
                         "mobile_without_overflow": True,
                         "native_no_js_editing": True,
                         "manual_retry_after_overload": True,
+                        "stale_errors_cleared": True,
+                        "document_tab_spacing": True,
                         "console_errors": errors,
                     }
                 )

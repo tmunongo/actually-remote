@@ -105,6 +105,28 @@ def test_revisions_preserve_edits_and_snapshots_and_reject_stale_save(local):
         store.get(owner + 100, draft)
 
 
+@pytest.mark.parametrize("status", ["queued", "running", "ready", "failed", "interrupted"])
+def test_generation_status_replaces_old_errors_on_page_and_poll(local, status):
+    app, owner, draft = local
+    store = app.state.documents
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        for message in ("First old failure", "Second old failure"):
+            run = store.begin_run(owner, draft, 1, "generate", {})
+            store.update_run(run, "failed", message=message)
+        latest = store.begin_run(owner, draft, 1, "generate", {})
+        store.update_run(latest, status, message="Latest attempt")
+        for suffix in ("", "/generation-status"):
+            response = client.get(f"/applications/{draft}{suffix}")
+            assert response.status_code == 200
+            panel = LexborHTMLParser(response.text).css_first("#generation-status")
+            assert panel is not None
+            assert "old failure" not in panel.text()
+            assert panel.text().count("Generation ·") == 1
+            assert f"Generation · {status.capitalize()}" in panel.text()
+            assert bool(panel.attributes.get("hx-trigger")) == (status in {"queued", "running"})
+        assert len(store.runs(owner, draft)) == 3
+
+
 def test_native_editor_exports_matching_revision_and_explicit_overflow(local):
     app, owner, draft = local
     with TestClient(app, base_url="http://localhost:8000") as client:

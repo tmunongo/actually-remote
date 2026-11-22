@@ -106,6 +106,7 @@
 @layer layout {
   .application-workspace { max-width: 1600px; margin: 2rem auto 4rem; padding-inline: 1.5rem; }
   .application-heading, .page-heading, .document-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .document-tabs { display: flex; flex-wrap: wrap; gap: .75rem; }
   .application-heading h1 { font-size: 1.8rem; margin-bottom: 0; }
   .application-heading .eyebrow { margin-top: 1rem; margin-bottom: .25rem; }
   .document-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
