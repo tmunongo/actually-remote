@@ -40,3 +40,11 @@ Final verification on 2026-11-22:
 - A live Gemini structured-output probe passed using the key configured in the local workspace. It used synthetic text only, with interaction storage disabled; no personal career data was sent.
 
 The original input files remain untouched. The reviewed-import proposal contains 13 blocks and 67 achievements; base selection retains 11 source achievements, and its A4 preview fits one page with the bundled font. Existing saved career/profile/key settings were preserved. A pre-integration database copy remains in the ignored data directory. The private credential key and all personal source/output data remain outside git.
+
+## Gemini failure diagnostics
+
+Investigated Hydrogen generation failures on 2026-11-22. Synthetic live requests reproduced Google's HTTP 503 high-demand responses for both Hydrogen and Gemini 3.8 Flash, plus a 60-second client timeout on a full structured document request. The app previously collapsed these into the same generic failure message, obscuring the provider cause.
+
+Failure messages now identify the selected model, HTTP status or timeout and an appropriate next action. Source validation, document format, incomplete/empty responses, PDF rendering and local save failures are distinguished. Safe diagnostic logs record only the exception type, stage and provider status. Provider bodies, keys and career text are not echoed. Failed runs offer a manual retry using current settings; the delegated browser save guard also protects forms inserted by status polling. Automatic request retries remain disabled, and saved revisions survive failures.
+
+Verification: real-SDK mocked-transport regressions failed before the fix and passed afterward, covering 503, timeout, rejected request settings and incomplete/empty responses. All **227 pytest cases**, Ruff lint/format and Pyright passed. The isolated Chrome workflow passed, including a simulated overload followed by a successful manual retry and candidate review, with no console errors. Live diagnostic calls used only synthetic career/job text. Google's intermittent model availability is external to the app; these checks do not establish that the provider outage has ended.

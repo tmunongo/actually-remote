@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 from datetime import datetime
 from typing import Literal
@@ -12,6 +13,13 @@ from pydantic import BaseModel
 from remotefit.career.models import CareerProfile
 from remotefit.career.store import CareerStore, Conflict
 from remotefit.documents.composing import compose_resume
+from remotefit.documents.errors import (
+    REQUEST_TIMEOUT_SECONDS,
+    FailureStage,
+    SelectionError,
+    failure_message,
+    provider_status,
+)
 from remotefit.documents.gemini import FitProposal, GeminiWriter, TailoredApplication, Writer
 from remotefit.documents.rendering import render_document
 from remotefit.documents.store import DocumentStore
@@ -47,12 +55,14 @@ def validate_selection(profile: CareerProfile, output: TailoredApplication) -> t
     selected = {}
     provenance = []
     for achievement in output.achievements:
-        if achievement.source_id not in bank or achievement.source_id in selected:
-            raise ValueError("Invalid source achievement")
+        if achievement.source_id not in bank:
+            raise SelectionError("unknown_achievement")
+        if achievement.source_id in selected:
+            raise SelectionError("duplicate_achievement")
         block, original = bank[achievement.source_id]
         numbers = set(re.findall(r"\d+(?:\.\d+)?", original.text))
         if not set(re.findall(r"\d+(?:\.\d+)?", achievement.text)) <= numbers:
-            raise ValueError("Unsupported numeric claim")
+            raise SelectionError("unsupported_metric")
         selected[original.id] = achievement.text
         provenance.append(
             {
@@ -63,7 +73,7 @@ def validate_selection(profile: CareerProfile, output: TailoredApplication) -> t
             }
         )
     if any(i < 0 or i >= len(profile.skills) for i in output.skill_indices):
-        raise ValueError("Invalid skill selection")
+        raise SelectionError("invalid_skill")
     return selected, provenance
 
 
@@ -115,10 +125,11 @@ class Generation:
     async def _ask(
         self, key: str, snapshot: dict, instruction: str, payload: dict, schema: type[BaseModel]
     ) -> str:
-        async with asyncio.timeout(70):
+        async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS + 10):
             return await self.writer.complete(key, snapshot["model"], instruction, payload, schema)
 
     async def _execute(self, owner: int, draft_id: int, run_id: int, mode: str, snapshot: dict):
+        stage: FailureStage = "prepare"
         try:
             async with self.slot:
                 async with asyncio.timeout(240):
@@ -133,6 +144,7 @@ class Generation:
                     resume = ""
                     sources: list = []
                     if mode == "fit":
+                        stage = "provider"
                         raw = await self._ask(
                             key,
                             snapshot,
@@ -145,6 +157,7 @@ class Generation:
                             },
                             FitProposal,
                         )
+                        stage = "response"
                         resume = FitProposal.model_validate_json(raw).resume_md
                         cover, sources = version["cover_md"], json.loads(version["sources_json"])
                         kind, candidate = "fit", True
@@ -181,10 +194,13 @@ class Generation:
                         }
                         output = None
                         for attempt in range(3):
+                            stage = "provider"
                             raw = await self._ask(
                                 key, snapshot, INSTRUCTION, payload, TailoredApplication
                             )
+                            stage = "response"
                             output = TailoredApplication.model_validate_json(raw)
+                            stage = "sources"
                             selected, sources = validate_selection(profile, output)
                             resume = compose_resume(
                                 profile,
@@ -192,6 +208,7 @@ class Generation:
                                 output.summary,
                                 [profile.skills[i] for i in dict.fromkeys(output.skill_indices)],
                             )
+                            stage = "pdf"
                             measured = await asyncio.to_thread(
                                 render_document, resume, snapshot["paper"], "resume"
                             )
@@ -212,9 +229,11 @@ class Generation:
                             ]
                         )
                         kind, candidate = "generated", not snapshot["initial"]
+                    stage = "pdf"
                     measured = await asyncio.to_thread(
                         render_document, resume, snapshot["paper"], "resume"
                     )
+                    stage = "saving"
                     try:
                         number = self.documents.save(
                             owner,
@@ -253,15 +272,14 @@ class Generation:
                 message="Generation interrupted. Your saved documents are safe; retry when ready.",
             )
         except Exception as exc:
-            code = getattr(exc, "code", None) or getattr(exc, "status_code", 0) or 0
-            message = {
-                401: "Gemini rejected this API key. Replace it in Settings.",
-                403: "Gemini access was denied. Check the key and model in Settings.",
-                404: "This Gemini model is unavailable. Choose another model in Settings.",
-                429: "Gemini quota or rate limit reached. Retry when your quota is available.",
-            }.get(
-                code,
-                "Generation failed or timed out. Check the key/model, then retry. "
-                "Your saved documents are unchanged.",
+            logging.getLogger("remotefit.generation").warning(
+                "generation_failed",
+                extra={
+                    "error_type": type(exc).__name__,
+                    "stage": stage,
+                    "provider_status": provider_status(exc),
+                },
             )
-            self.documents.update_run(run_id, "failed", message=message)
+            self.documents.update_run(
+                run_id, "failed", message=failure_message(exc, snapshot["model"], stage)
+            )

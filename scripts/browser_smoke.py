@@ -43,8 +43,21 @@ BANK = """## Browser Co
 """
 
 
+class SyntheticOverload(Exception):
+    status_code = 503
+
+
 class SyntheticWriter:
+    def __init__(self):
+        self.overload_reported = False
+
     async def complete(self, api_key, model, instruction, payload, schema):
+        if (
+            payload.get("job", {}).get("title") == "Python Engineer 2"
+            and not self.overload_reported
+        ):
+            self.overload_reported = True
+            raise SyntheticOverload("synthetic-browser-key PRIVATE_CAREER_TEXT")
         if schema is FitProposal:
             return json.dumps(
                 {
@@ -279,6 +292,20 @@ def main():
                 nojs.locator("#job-note").fill("Private local note.")
                 nojs.get_by_role("button", name="Save note", exact=True).click()
                 expect(nojs.locator("#job-note")).to_have_value("Private local note.")
+                page.goto(base + "/jobs/2")
+                page.get_by_role("button", name="Generate application", exact=True).click()
+                expect(page.locator("#generation-status")).to_contain_text("HTTP 503")
+                expect(page.locator("#generation-status")).to_contain_text("high demand")
+                assert "PRIVATE_CAREER_TEXT" not in page.locator("#generation-status").inner_text()
+                page.get_by_role("button", name="Retry generation", exact=True).click()
+                expect(page.get_by_role("link", name="Review candidate").first).to_be_visible(
+                    timeout=30000
+                )
+                page.get_by_role("link", name="Review candidate").first.click()
+                page.get_by_role("button", name="Use this version", exact=True).click()
+                expect(page.locator("#resume-markdown")).to_have_value(
+                    re.compile("Reduced processing time by 40%")
+                )
                 assert not errors, errors
                 browser.close()
             print(
@@ -294,6 +321,7 @@ def main():
                         "explicit_application_progress": True,
                         "mobile_without_overflow": True,
                         "native_no_js_editing": True,
+                        "manual_retry_after_overload": True,
                         "console_errors": errors,
                     }
                 )

@@ -315,7 +315,11 @@ def test_unknown_sources_and_invented_metrics_are_rejected(local, bad):
         await finish(generation)
 
     asyncio.run(exercise())
-    assert app.state.documents.runs(owner, draft)[0]["status"] == "failed"
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "failed"
+    assert ("numeric claim" if bad == "invented-metric" else "missing or excluded") in run[
+        "message"
+    ]
     assert app.state.documents.revision(owner, draft)["number"] == 1
 
 
@@ -353,3 +357,80 @@ def test_one_page_fitting_budget_is_bounded_and_remaining_overflow_is_visible(lo
     assert writer.calls == 3
     run = app.state.documents.runs(owner, draft)[0]
     assert run["status"] == "ready" and "still needs shortening" in run["message"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["overloaded", "timeout", "bad-request", "empty-response", "incomplete-response"]
+)
+def test_generation_reports_real_sdk_provider_failures_safely(local, monkeypatch, failure):
+    import httpx
+    from google import genai
+
+    from remotefit.documents.gemini import GeminiWriter
+
+    app, owner, draft, _ = local
+    calls = []
+    real_client = genai.Client
+
+    def respond(request):
+        calls.append(request)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("synthetic-key PRIVATE_CAREER_TEXT", request=request)
+        if failure == "bad-request":
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "code": "invalid_argument",
+                        "message": "Invalid thinking_level. synthetic-key PRIVATE_CAREER_TEXT",
+                    }
+                },
+            )
+        if failure == "empty-response":
+            return httpx.Response(200, json={"status": "completed"})
+        if failure == "incomplete-response":
+            return httpx.Response(200, json={"status": "requires_continuation"})
+        return httpx.Response(
+            503,
+            json={
+                "error": {
+                    "code": "service_unavailable",
+                    "message": (
+                        "The model is experiencing high demand. synthetic-key PRIVATE_CAREER_TEXT"
+                    ),
+                }
+            },
+            headers={"retry-after": "20"},
+        )
+
+    def client_factory(**kwargs):
+        options = kwargs["http_options"].model_copy(
+            update={"httpx_async_client": httpx.AsyncClient(transport=httpx.MockTransport(respond))}
+        )
+        return real_client(api_key=kwargs["api_key"], http_options=options)
+
+    monkeypatch.setattr("remotefit.documents.gemini.genai.Client", client_factory)
+    generation = Generation(app.state.documents, app.state.career, GeminiWriter())
+
+    async def exercise():
+        generation.start(owner, draft, 1)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "failed"
+    assert len(calls) == 1
+    message = run["message"]
+    assert "gemini-4-hydrogen" in message
+    if failure == "overloaded":
+        assert "503" in message and "high demand" in message.lower()
+    elif failure == "timeout":
+        assert "timed out" in message.lower() and "60" in message
+    elif failure == "bad-request":
+        assert "400" in message and "thinking_level" in message
+    elif failure == "empty-response":
+        assert "no document text" in message
+    else:
+        assert "stopped before completing" in message
+    assert "synthetic-key" not in message and "PRIVATE_CAREER_TEXT" not in message
+    assert app.state.documents.revision(owner, draft)["number"] == 1

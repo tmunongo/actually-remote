@@ -1,10 +1,12 @@
-{#def draft, runs #}
+{#def viewer, draft, runs #}
 {% set running = runs | selectattr('status', 'in', ['queued','running']) | list %}
 <section id="generation-status" class="generation-status"{% if running %} hx-get="/applications/{{ draft.id }}/generation-status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %} data-current-revision="{{ draft.current_revision }}" aria-live="polite">
 {% for run in runs[:3] %}<div class="{{ 'error' if run.status == 'failed' else 'notice' if run.status in ['queued','running','interrupted'] else 'generation-result' }}">
 <strong>{{ 'Fitting proposal' if run.mode == 'fit' else 'Generation' }} · {{ run.status | capitalize }}</strong>
 {% if run.status == 'queued' %}<p>Waiting for the current generation to finish.</p>{% elif run.status == 'running' %}<p>Selecting relevant achievements and checking the document layout… Your edits remain safe.</p>{% else %}<p>{{ run.message or '' }}</p>{% endif %}
 {% if run.candidate_revision %}<a href="/applications/{{ draft.id }}{{ '?revision=' + (run.candidate_revision | string) if run.candidate_revision != draft.current_revision else '' }}">{{ 'Review candidate' if run.candidate_revision != draft.current_revision else 'Open generated documents' }}</a>{% endif %}
-{% if run.status == 'failed' %}<a href="/settings">Check Gemini settings</a><p class="help">Use Generate new candidate or Fit to one page to retry. Retries are never automatic.</p>{% endif %}
+{% if run.status == 'failed' %}<form action="/applications/{{ draft.id }}/generate" method="post" data-run-form class="generation-actions">
+<input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><input type="hidden" name="revision" value="{{ draft.current_revision }}"><input type="hidden" name="mode" value="{{ run.mode }}">
+<button class="secondary">{{ 'Retry fitting' if run.mode == 'fit' else 'Retry generation' }}</button><a href="/settings">Model &amp; key settings</a></form><p class="help">Retry uses your current model settings. Requests are never retried automatically.</p>{% endif %}
 </div>{% endfor %}
 </section>

@@ -71,9 +71,10 @@
   document.querySelectorAll("[data-export]").forEach(link => link.addEventListener("click", event => {
     if (dirty || saving || conflicted) { event.preventDefault(); text("Save your latest edits before downloading."); if (!conflicted) save(); }
   }));
-  document.querySelectorAll("[data-run-form]").forEach(runForm => runForm.addEventListener("submit", event => {
+  document.addEventListener("submit", event => {
+    if (!(event.target instanceof HTMLFormElement) || !event.target.matches("[data-run-form]")) return;
     if (dirty || saving || conflicted) { event.preventDefault(); text("Save your edits before requesting a proposal."); if (!conflicted) save(); }
-  }));
+  });
   document.addEventListener("htmx:afterSwap", event => {
     if (event.detail.target.id !== "generation-status") return;
     const current = document.getElementById("generation-status").dataset.currentRevision;

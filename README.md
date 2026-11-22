@@ -63,6 +63,12 @@ passes. Later generation and **Fit to one page** produce separate candidates for
 review. They never silently replace manual edits. Overflow remains visible, and
 multi-page export requires an explicit choice. PDFs use fixed, readable typography.
 
+If generation fails, its status explains the selected model, provider HTTP error
+or request timeout, and what to try next. **Retry generation** (or **Retry fitting**)
+uses your current model settings. Failed requests are never retried automatically;
+saved edits remain intact. Invalid document responses, unsupported achievement
+claims and PDF rendering failures have separate messages.
+
 To stage existing files from the command line:
 
 ```sh

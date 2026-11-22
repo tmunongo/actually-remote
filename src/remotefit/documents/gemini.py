@@ -8,6 +8,7 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from remotefit.career.gemini_models import MODELS_BY_ID
+from remotefit.documents.errors import REQUEST_TIMEOUT_SECONDS, ModelResponseError
 
 
 class SelectedAchievement(BaseModel):
@@ -39,7 +40,8 @@ class GeminiWriter:
         client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
-                timeout=60000, retry_options=types.HttpRetryOptions(attempts=1)
+                timeout=REQUEST_TIMEOUT_SECONDS * 1000,
+                retry_options=types.HttpRetryOptions(attempts=1),
             ),
         )
         generation_config: dict[str, float | int | str] = {
@@ -65,9 +67,19 @@ class GeminiWriter:
                     store=False,
                     automatic_continuation=False,
                 )
+                status = getattr(result, "status", None)
+                if status in {
+                    "incomplete",
+                    "requires_continuation",
+                    "requires_action",
+                    "in_progress",
+                }:
+                    raise ModelResponseError("incomplete")
+                if status in {"failed", "cancelled"}:
+                    raise ModelResponseError("failed")
                 output = getattr(result, "output_text", None)
                 if not isinstance(output, str) or not output.strip():
-                    raise ValueError("No structured output")
+                    raise ModelResponseError("empty")
                 return output
         finally:
             client.close()

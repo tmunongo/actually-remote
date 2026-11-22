@@ -14,7 +14,16 @@ class SafeFormatter(logging.Formatter):
             "logger": record.name,
             "event": event,
         }
-        for key in ("error_type", "request_id", "route", "method", "status", "elapsed_ms"):
+        for key in (
+            "error_type",
+            "request_id",
+            "route",
+            "method",
+            "status",
+            "elapsed_ms",
+            "stage",
+            "provider_status",
+        ):
             if hasattr(record, key):
                 data[key] = getattr(record, key)
         return json.dumps(data, sort_keys=True)
