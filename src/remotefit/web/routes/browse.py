@@ -22,7 +22,7 @@ def fragment(request: Request) -> bool:
 
 
 def identity(request: Request) -> int | None:
-    return request.state.auth.user.id if request.state.auth else None
+    return request.app.state.workspace.owner().id
 
 
 def query_from(request: Request) -> SearchParams:

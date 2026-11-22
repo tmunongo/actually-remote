@@ -8,12 +8,7 @@ router = APIRouter()
 
 @router.get("/robots.txt")
 def robots(request: Request):
-    permitted = (
-        "Allow: /jobs/\nAllow: /static/\nAllow: /components/\n"
-        if request.app.state.settings.public_job_indexing
-        else ""
-    )
-    return PlainTextResponse(f"User-agent: *\nDisallow: /\n{permitted}")
+    return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
 
 def policy(request: Request):

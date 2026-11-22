@@ -24,7 +24,10 @@ def db_upgrade() -> None:
 
 @app.command()
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
-    """Run the development web server (migrate the database first)."""
+    """Migrate and run the local workspace on the loopback interface."""
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise typer.BadParameter("The local workspace must bind to a loopback address")
+    migrate()
     import uvicorn
 
     uvicorn.run(

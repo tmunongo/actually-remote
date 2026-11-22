@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from selectolax.lexbor import LexborHTMLParser
 from sqlalchemy import delete, event, func, insert, select, update
 
-from remotefit.auth.security import COOKIE
+from remotefit.auth.models import AuthSession
 from remotefit.domain.search import SearchParams
 from remotefit.ingest.sanitize import sanitize
 from remotefit.settings import Settings
@@ -194,15 +194,13 @@ def site(tmp_path, monkeypatch):
 
 
 def sign_in(app, client, email="alice@example.org"):
-    raw, auth = app.state.auth_store.dev_login(email)
-    client.cookies.set(COOKIE, raw)
-    return auth
+    return AuthSession(app.state.workspace.owner(), "", csrf(client))
 
 
 def csrf(client, path="/profile"):
     node = LexborHTMLParser(client.get(path).text).css_first('input[name="csrf_token"]')
     assert node is not None
-    return node.attributes["value"]
+    return node.attributes.get("value") or ""
 
 
 def ids(response):
@@ -224,7 +222,7 @@ def test_search_filter_combinations_scope_and_url_state(site):
     assert ids(client.get("/?source=lever&salary=1&currency=GBP")) == [2]
     assert ids(client.get("/?min_salary=100000&currency=USD&sort=salary")) == [1]
     assert client.get("/?sort=salary").status_code == 422
-    assert client.get("/?status=saved").status_code == 401
+    assert client.get("/?status=saved").status_code == 200
     response = client.get("/?workplace=hybrid&role=data&seniority=unknown&sort=newest&country=ZW")
     assert ids(response) == [3]
     tree = LexborHTMLParser(response.text)
@@ -339,50 +337,6 @@ def test_keyset_pages_are_complete_without_duplicates_and_bound_to_query(site, s
     assert client.get("/?cursor=forged").status_code == 422
 
 
-def test_personal_state_idor_notes_filters_and_applied_idempotence(site):
-    app, alice = site
-    a = sign_in(app, alice)
-    with TestClient(app, base_url=BASE) as bob:
-        b = sign_in(app, bob, "bob@example.org")
-        payload = {
-            "csrf_token": csrf(alice),
-            "status": "applied",
-            "note": "<script>private</script>",
-            "user_id": b.user.id,
-            "query_string": "workplace=remote&selected=1",
-        }
-        for _ in range(2):
-            assert alice.post("/jobs/1/state", data=payload, headers=ORIGIN).status_code == 200
-        with app.state.engine.connect() as conn:
-            assert (
-                conn.execute(
-                    select(func.count())
-                    .select_from(applications)
-                    .where(applications.c.user_id == a.user.id)
-                ).scalar_one()
-                == 1
-            )
-            assert (
-                conn.execute(
-                    select(func.count())
-                    .select_from(user_job_state)
-                    .where(user_job_state.c.user_id == b.user.id)
-                ).scalar_one()
-                == 0
-            )
-        detail = alice.get("/jobs/1")
-        assert "&lt;script&gt;private&lt;/script&gt;" in detail.text
-        assert "private" not in bob.get(f"/jobs/1?user_id={a.user.id}").text
-        assert ids(alice.get("/?status=applied")) == [1]
-        assert ids(bob.get("/?status=applied")) == []
-        payload.update(status="hidden")
-        alice.post("/jobs/1/state", data=payload, headers=ORIGIN)
-        assert 1 not in ids(alice.get("/?workplace=remote"))
-        assert 1 in ids(bob.get("/?workplace=remote"))
-        assert ids(alice.get("/?status=hidden")) == [1]
-        assert alice.get("/jobs/1").status_code == 200
-
-
 def test_state_requires_auth_csrf_and_live_unsuppressed_job(site):
     app, client = site
     assert client.post("/jobs/1/state", data={}, headers=ORIGIN).status_code == 403
@@ -398,44 +352,6 @@ def test_state_requires_auth_csrf_and_live_unsuppressed_job(site):
         assert response.status_code == 404
     assert client.get("/?selected=4").status_code == 200
     assert "Job no longer available" in client.get("/?selected=4").text
-
-
-def test_saved_searches_idor_canonical_urls_and_delete_csrf(site):
-    app, alice = site
-    a = sign_in(app, alice)
-    payload = {
-        "csrf_token": csrf(alice),
-        "name": "<script>Private search</script>",
-        "query_string": "q=python&workplace=remote&source=greenhouse&selected=1",
-        "user_id": "999",
-    }
-    response = alice.post("/searches", data=payload, headers=ORIGIN)
-    assert (
-        response.status_code == 200
-        and "&lt;script&gt;Private search&lt;/script&gt;" in response.text
-    )
-    search_id = app.state.catalog.searches(a.user.id)[0]["id"]
-    opened = alice.get(f"/searches/{search_id}", follow_redirects=False)
-    assert opened.status_code == 303 and opened.headers["location"].startswith("/?")
-    assert "selected" not in opened.headers["location"]
-    with TestClient(app, base_url=BASE) as bob:
-        sign_in(app, bob, "bob@example.org")
-        assert bob.get(f"/searches/{search_id}?user_id={a.user.id}").status_code == 404
-        assert "Private search" not in bob.get("/searches").text
-        assert (
-            bob.post(
-                f"/searches/{search_id}/delete", data={"csrf_token": csrf(bob)}, headers=ORIGIN
-            ).status_code
-            == 404
-        )
-    assert alice.post(f"/searches/{search_id}/delete", data={}, headers=ORIGIN).status_code == 403
-    assert (
-        alice.post(
-            f"/searches/{search_id}/delete", data={"csrf_token": csrf(alice)}, headers=ORIGIN
-        ).status_code
-        == 200
-    )
-    assert not app.state.catalog.searches(a.user.id)
 
 
 def test_escaped_descriptions_policy_and_single_safe_component(site):
@@ -492,31 +408,6 @@ def test_no_inline_content_and_keyboard_file_size(site):
     assert len(Path("src/remotefit/web/static/js/keys.js").read_text().splitlines()) < 100
 
 
-def test_new_personal_routes_enforce_authentication_and_csrf(site):
-    app, client = site
-    token = csrf(client, "/signin")
-    assert client.get("/searches").status_code == 401
-    assert client.get("/searches/1").status_code == 401
-    for path in ("/searches", "/searches/1/delete", "/jobs/1/state"):
-        assert (
-            client.post(
-                path, data={"csrf_token": token, "status": "saved"}, headers=ORIGIN
-            ).status_code
-            == 401
-        )
-    sign_in(app, client)
-    assert client.post("/searches", data={"name": "mine"}, headers=ORIGIN).status_code == 403
-    assert (
-        client.post(
-            "/jobs/1/state",
-            data={"csrf_token": csrf(client), "status": "saved"},
-            headers={"Origin": "null"},
-        ).status_code
-        == 403
-    )
-    assert client.get("/jobs/1/state").status_code == 405
-
-
 def test_relevance_weights_prefer_title_to_description(site):
     app, _ = site
     with app.state.engine.begin() as conn:
@@ -558,24 +449,6 @@ def test_bad_return_cursor_cannot_mutate_state(site):
             ).scalar_one()
             == 0
         )
-
-
-def test_country_picker_preserves_search_and_signed_in_setup_uses_profile(site):
-    app, client = site
-    response = client.post(
-        "/country",
-        data={
-            "csrf_token": csrf(client, "/signin"),
-            "country": "ZW",
-            "query_string": "q=Python&source=greenhouse&workplace=any&sort=relevance",
-        },
-        headers=ORIGIN,
-    )
-    assert response.status_code == 200 and "source=greenhouse" in str(response.url)
-    assert "q=Python" in str(response.url) and "country=ZW" in str(response.url)
-    sign_in(app, client)
-    assert "Add your country in your profile" in client.get("/?workplace=remote").text
-    assert 'id="country-picker"' not in client.get("/?workplace=remote").text
 
 
 def assess_browse_fixture(app):
@@ -705,7 +578,7 @@ def test_p5_policies_indexing_and_canonical_url(site):
         assert response.status_code == 200
         assert response.headers["content-security-policy"].startswith("default-src 'self'")
     response = client.get("/jobs/1")
-    assert response.headers["X-Robots-Tag"] == "index, follow"
+    assert response.headers["X-Robots-Tag"] == "noindex"
     canonical = LexborHTMLParser(response.text).css_first('link[rel="canonical"]')
     assert canonical is not None and canonical.attributes["href"] == BASE + "/jobs/1"
     assert client.get("/jobs/1?country=ZW").headers["X-Robots-Tag"] == "noindex"
@@ -720,54 +593,9 @@ def test_p5_policies_indexing_and_canonical_url(site):
     assert "Allow: /jobs/" not in client.get("/robots.txt").text
 
 
-def test_p5_admin_authorization_csrf_suppression_and_health(site):
-    from remotefit.store.admin import AdminStore
-
-    app, client = site
-    assert client.get("/admin/health").status_code == 401
-    ordinary = sign_in(app, client)
-    assert client.get("/admin/health").status_code == 403
-    with pytest.raises(PermissionError):
-        AdminStore(app.state.engine).health(ordinary.user.id)
-    with pytest.raises(PermissionError):
-        AdminStore(app.state.engine).suppress(ordinary.user.id, "job", 1, "test")
-    app.state.auth_store.create_admin("admin@example.org")
-    client.cookies.clear()
-    administrator = sign_in(app, client, "admin@example.org")
-    assert client.get("/admin/health").status_code == 200
-    assert (
-        client.post(
-            "/admin/suppress",
-            data={"subject": "job", "subject_id": "1", "reason": "takedown"},
-            headers=ORIGIN,
-        ).status_code
-        == 403
-    )
-    headers = ORIGIN | {"X-CSRF-Token": administrator.csrf_token}
-    assert (
-        client.post(
-            "/admin/suppress",
-            data={"subject": "job", "subject_id": "1", "reason": "takedown"},
-            headers=headers,
-        ).status_code
-        == 200
-    )
-    assert client.get("/jobs/1").status_code == 404
-    assert (
-        client.post(
-            "/admin/suppress",
-            data={"subject": "company", "subject_id": "1", "reason": "company opt-out"},
-            headers=headers,
-        ).status_code
-        == 200
-    )
-    assert client.get("/jobs/2").status_code == 404
-    assert "company opt-out" not in client.get("/?workplace=remote").text
-
-
 def test_p5_import_requires_account_csrf_and_does_not_fetch_unrecognized_hosts(site, monkeypatch):
     app, client = site
-    assert client.get("/import").status_code == 401
+    assert client.get("/import").status_code == 200
     auth = sign_in(app, client)
 
     def forbidden(*args, **kwargs):
@@ -826,3 +654,37 @@ def test_link_only_source_policy_also_withholds_evidence_quotes(site):
     assert "link-only policy" in evidence.text()
     assert "US only" not in evidence.text()
     assert "Restricted 3%" in evidence.text()
+
+
+def test_local_progress_notes_searches_and_applied_idempotence(site):
+    app, client = site
+    token = csrf(client)
+    payload = {
+        "csrf_token": token,
+        "status": "applied",
+        "note": "<script>private</script>",
+        "user_id": "999",
+    }
+    for _ in range(2):
+        assert client.post("/jobs/1/state", data=payload, headers=ORIGIN).status_code == 200
+    with app.state.engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(applications)).scalar_one() == 1
+    assert "&lt;script&gt;private&lt;/script&gt;" in client.get("/jobs/1").text
+    assert ids(client.get("/?status=applied")) == [1]
+    response = client.post(
+        "/searches",
+        data={"csrf_token": token, "name": "My search", "query_string": "q=Python&selected=1"},
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200
+    saved = app.state.catalog.searches(app.state.workspace.owner().id)[0]
+    assert client.get(f"/searches/{saved['id']}", follow_redirects=False).status_code == 303
+    assert (
+        client.post(f"/searches/{saved['id']}/delete", data={}, headers=ORIGIN).status_code == 403
+    )
+    assert (
+        client.post(
+            f"/searches/{saved['id']}/delete", data={"csrf_token": token}, headers=ORIGIN
+        ).status_code
+        == 200
+    )

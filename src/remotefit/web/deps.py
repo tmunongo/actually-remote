@@ -5,7 +5,7 @@ from remotefit.services.profiles import COUNTRIES, Audience, audience
 
 
 def get_current_user(request: Request) -> User | Anonymous:
-    return request.state.auth.user if request.state.auth else Anonymous()
+    return request.app.state.workspace.owner()
 
 
 def require_user(request: Request) -> User:
@@ -25,11 +25,10 @@ def require_admin(request: Request) -> User:
 def get_audience(request: Request) -> Audience | None:
     if hasattr(request.state, "audience"):
         return request.state.audience
-    user = get_current_user(request)
-    if isinstance(user, User):
-        request.state.audience = audience(request.app.state.profiles.get(user.id))
-        return request.state.audience
     country = request.query_params.get("country", request.cookies.get("country", "")).upper()
     if country and country not in COUNTRIES:
         raise HTTPException(400, "Choose a valid country")
-    return audience({"resident_country": country})
+    user = request.app.state.workspace.owner()
+    saved = audience(request.app.state.profiles.get(user.id))
+    request.state.audience = saved or (audience({"resident_country": country}) if country else None)
+    return request.state.audience

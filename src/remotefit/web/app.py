@@ -9,27 +9,22 @@ from fastapi.responses import JSONResponse
 from itsdangerous import URLSafeTimedSerializer
 from starlette.staticfiles import StaticFiles
 
-from remotefit.auth.login import LoginService
-from remotefit.auth.mailer import Mailer, configured_mailer
 from remotefit.auth.rate_limit import MemoryRateLimiter
-from remotefit.auth.repository import AuthStore
 from remotefit.auth.security import HealthTrustedHostMiddleware, SecurityMiddleware, check_csrf
 from remotefit.ops.logging import configure
-from remotefit.services.admin import AdminService
 from remotefit.services.catalog import CatalogService
 from remotefit.services.eligibility_config import load_policy
 from remotefit.services.health import HealthService
 from remotefit.services.importing import ImportService
 from remotefit.services.profiles import ProfileService
+from remotefit.services.workspace import LocalWorkspace
 from remotefit.settings import Settings
-from remotefit.store.admin import AdminStore
 from remotefit.store.database import build_engine
 from remotefit.store.personal import PersonalStore
 from remotefit.store.public_cache import PublicSearchCache
 from remotefit.store.search import SQLiteSearchIndex
 from remotefit.web.assets import ComponentAssets
 from remotefit.web.render import Renderer
-from remotefit.web.routes.admin import router as admin_router
 from remotefit.web.routes.browse import router as browse_router
 from remotefit.web.routes.identity import router
 from remotefit.web.routes.importing import router as import_router
@@ -49,7 +44,7 @@ async def lifespan(app: FastAPI):
         app.state.engine.dispose()
 
 
-def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure()
     app = FastAPI(
@@ -62,22 +57,15 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     )
     app.state.settings = settings
     app.state.engine = build_engine(settings.database_url)
-    app.state.auth_store = AuthStore(app.state.engine)
+    app.state.workspace = LocalWorkspace(app.state.engine)
     app.state.profiles = ProfileService(PersonalStore(app.state.engine))
     app.state.limiter = MemoryRateLimiter(settings.secret_key.get_secret_value())
     app.state.health = HealthService(app.state.engine)
-    app.state.admin = AdminService(AdminStore(app.state.engine))
     app.state.imports = ImportService(
         app.state.engine, app.state.limiter, f"ActuallyRemote/0.1 (+{settings.base_url}/contact)"
     )
     app.state.csrf_signer = URLSafeTimedSerializer(
         settings.secret_key.get_secret_value(), salt="anonymous-csrf-v1"
-    )
-    app.state.login = LoginService(
-        app.state.auth_store,
-        mailer or configured_mailer(settings),
-        app.state.limiter,
-        settings.base_url,
     )
     app.state.renderer = Renderer()
     app.state.catalog = CatalogService(
@@ -99,7 +87,6 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     app.add_middleware(SecurityMiddleware)
     app.include_router(router)
     app.include_router(browse_router)
-    app.include_router(admin_router)
     app.include_router(import_router)
     app.include_router(public_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

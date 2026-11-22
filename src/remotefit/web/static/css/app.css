@@ -77,3 +77,18 @@
 
 @layer base { input::placeholder { color: var(--muted); opacity: 1; } }
 @media (max-width: 47.99rem) { main a { display: inline-flex; align-items: center; min-height: 44px; } }
+
+@layer base {
+  h1, h2, legend { font-family: var(--sans); font-weight: 600; letter-spacing: -.025em; }
+  input, select, button { border-radius: 5px; }
+  button:hover { text-decoration: none; filter: brightness(.96); }
+}
+@layer layout {
+  .topbar { background: var(--paper); border-bottom-color: var(--rule); }
+  .wordmark { font-family: var(--sans); font-size: 1.1rem; font-weight: 600; letter-spacing: -.04em; }
+}
+@layer components {
+  .job-main h2 { font-family: var(--sans); font-weight: 500; }
+  .results-header { border-bottom-color: var(--rule); }
+  .eyebrow { letter-spacing: .04em; font-size: .75rem; }
+}

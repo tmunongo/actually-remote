@@ -1,4 +1,20 @@
-# Implementation plan and acceptance status
+# Local application workspace — current roadmap
+
+The local-first integration requested on 2026-11-22 supersedes the historical public-product roadmap below. No public launch or hosted account mode is part of this release.
+
+| Epoch | Deliverable | Status |
+| --- | --- | --- |
+| 1 | Local workspace and quiet modern UI foundation | Complete: 190 tests, Ruff and Pyright |
+| 2 | Career profile, achievement bank, encrypted local settings | Pending |
+| 3 | Markdown editor, revisions and measured PDF export | Pending |
+| 4 | Gemini tailoring, generation status and fitting proposals | Pending |
+| 5 | Application workflow, responsive/browser verification and documentation | Pending |
+
+Each epoch receives checks and a checkpoint commit before the next begins. Personal input files and runtime data remain outside git.
+
+---
+
+# Historical public-product implementation
 
 The human's supplied public multi-user plan is authoritative. Work proceeds in
 order, with a commit after each phase passes. No scraper may fetch LinkedIn or

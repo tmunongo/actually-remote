@@ -1,7 +1,7 @@
 {#def viewer, countries, profile, summary, timezones, errors, saved #}
 <BaseLayout viewer={{ viewer }} countries={{ countries }} title="Your profile">
   <section class="page-column">
-    <p class="eyebrow">Your account · {{ viewer.email }}</p><h1>Your hiring profile</h1>
+    <p class="eyebrow">Local workspace</p><h1>Hiring preferences</h1>
     <ProfileSummary summary={{ summary }} />
     {% if saved %}<p class="notice" role="status">Your profile has been saved.</p>{% endif %}
     {% if errors %}<div class="error" role="alert"><h2>Check your settings</h2><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
@@ -46,28 +46,8 @@
         <p class="help">Restricted includes every label, ranked by eligibility when you enter a fresh search.</p>
         <select id="min-label" name="default_min_label">{% for label in ['confirmed','likely','unclear','unlikely','restricted'] %}<option value="{{ label }}"{% if label == profile.default_min_label %} selected{% endif %}>{{ label | capitalize }}</option>{% endfor %}</select>
       </fieldset>
-      <fieldset><legend>Notifications</legend>
-        <label for="digest">Digest preference</label>
-        <select id="digest" name="digest_frequency">{% for value in ['off','weekly','daily'] %}<option value="{{ value }}"{% if value == profile.digest_frequency %} selected{% endif %}>{{ value | capitalize }}</option>{% endfor %}</select>
-        <p class="help">Job digests are not currently sent. You can record your preference here.</p>
-      </fieldset>
-      <fieldset><legend>Privacy</legend>
-        <label class="check"><input type="checkbox" name="share_outcomes"{% if profile.share_outcomes %} checked{% endif %}> Let my application outcomes help improve estimates anonymously.</label>
-        <p class="help">Optional. Your identity is never displayed with shared outcomes.</p>
-      </fieldset>
       <button type="submit">Save profile</button>
     </form>
-    <section class="ruled"><h2>Your data and sessions</h2>
-      <p><a href="/profile/export" download>Download all your data as JSON</a></p>
-      <form action="/sessions/revoke" method="post"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><button class="secondary">Sign out everywhere</button></form>
-    </section>
-    <section class="ruled danger"><h2>Delete your account</h2>
-      <p>This permanently deletes your profile, saved work and sessions. Type DELETE to confirm.</p>
-      <form action="/profile/delete" method="post">
-        <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
-        <label for="confirmation">Deletion confirmation</label><input id="confirmation" name="confirmation" pattern="DELETE" required autocomplete="off">
-        <button class="danger-button">Permanently delete account</button>
-      </form>
-    </section>
+    <section class="ruled"><h2>Your data</h2><p><a href="/profile/export" download>Download your workspace data as JSON</a></p></section>
   </section>
 </BaseLayout>

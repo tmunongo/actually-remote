@@ -2,7 +2,6 @@
 
 import ipaddress
 import logging
-import re
 import secrets
 import time
 from urllib.parse import urlsplit
@@ -63,7 +62,7 @@ async def check_csrf(request: Request) -> None:
         return
     reference = request.headers.get("origin") or request.headers.get("referer")
     try:
-        same_origin = reference and origin(reference) == origin(request.app.state.settings.base_url)
+        same_origin = reference and origin(reference) == origin(str(request.base_url))
     except ValueError:
         same_origin = False
     if not same_origin:
@@ -98,16 +97,6 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             response.headers[name] = value
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["X-Request-ID"] = request_id
-        if (
-            request.app.state.settings.public_job_indexing
-            and request.method == "GET"
-            and response.status_code == 200
-            and re.fullmatch(r"/jobs/[1-9][0-9]*", request.url.path)
-            and not request.url.query
-            and not request.state.auth
-            and not request.cookies.get("country")
-        ):
-            response.headers["X-Robots-Tag"] = "index, follow"
         route = request.scope.get("route")
         logging.getLogger("remotefit.web").info(
             "request_completed",
@@ -125,13 +114,6 @@ class SecurityMiddleware(BaseHTTPMiddleware):
 
     async def handle_request(self, request, call_next):
         request.state.auth = None
-        raw = request.cookies.get(COOKIE)
-        if raw:
-            request.state.auth = request.app.state.auth_store.resolve(raw)
-        if request.app.state.settings.dev_autologin and request.state.auth is None:
-            raw, request.state.auth = request.app.state.auth_store.dev_login(
-                request.app.state.settings.dev_autologin
-            )
         response = None
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             size = 0
@@ -146,22 +128,6 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 request._body = b"".join(chunks)
         if response is None:
             response = await call_next(request)
-        if getattr(request.state, "clear_session", False):
-            response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
-        else:
-            cookie = getattr(request.state, "new_session", None) or (
-                raw if request.state.auth else None
-            )
-            if cookie:
-                response.set_cookie(
-                    COOKIE,
-                    cookie,
-                    max_age=COOKIE_AGE,
-                    secure=True,
-                    httponly=True,
-                    samesite="lax",
-                    path="/",
-                )
         return response
 
 
