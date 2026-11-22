@@ -104,3 +104,12 @@ just restore-drill
 just container-check
 just load-check
 ```
+
+## Third-party notices
+
+The application document renderer and résumé stylesheet are adapted from
+[Mike Lee Williams’s resume-markdown](https://github.com/mikepqr/resume-markdown),
+including the local fork’s generation workflow. Its MIT copyright and full
+licence are bundled at `src/remotefit/documents/assets/resume-markdown-LICENSE.txt`.
+Modifications include local editing, sanitization, pagination and application
+integration. Existing vendored fonts and HTMX retain their own notices.

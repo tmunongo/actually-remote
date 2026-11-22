@@ -1,0 +1,135 @@
+import io
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+from pypdf import PdfReader
+from selectolax.lexbor import LexborHTMLParser
+
+from remotefit.career.models import Achievement, CareerBlock, CareerProfile
+from remotefit.career.store import Conflict
+from remotefit.documents.rendering import render_document
+from remotefit.settings import Settings
+from remotefit.store.migrate import migrate
+from remotefit.web.app import create_app
+
+
+@pytest.fixture
+def local(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/documents.db")
+    migrate()
+    app = create_app(Settings())
+    owner = app.state.workspace.owner().id
+    profile = CareerProfile(
+        name="Zoë Example",
+        contacts=["<zoe@example.org>"],
+        summary="A software engineer.",
+        blocks=[
+            CareerBlock(
+                heading="Engineer, Acme",
+                dates="2023 -- Present",
+                bullets=[Achievement(text="Built a reliable API.")],
+            )
+        ],
+        skills=["Python, SQL"],
+    )
+    app.state.career.save(owner, profile, 0)
+    draft = app.state.documents.create(
+        owner,
+        {"company": "Acme", "title": "Engineer", "description": "Build reliable APIs."},
+        profile,
+        "A4",
+    )
+    return app, owner, draft
+
+
+@pytest.mark.parametrize("paper", ["A4", "Letter"])
+def test_real_pdf_pages_unicode_links_and_paper(paper):
+    result = render_document(
+        "# Zoë Example\n\n- <zoe@example.org>\n\n## Experience\n\n- Built reliable APIs with [Python](https://python.org).",
+        paper,
+    )
+    pdf = PdfReader(io.BytesIO(result.pdf))
+    assert len(pdf.pages) == result.pages == 1
+    text = pdf.pages[0].extract_text()
+    assert "zoë" in text.casefold() and "Built reliable APIs" in text
+    width = float(pdf.pages[0].mediabox.width)
+    assert abs(width - (595.28 if paper == "A4" else 612)) < 1
+    assert any(
+        a.get_object().get("/A", {}).get("/URI") == "https://python.org"
+        for a in pdf.pages[0].get("/Annots", [])
+    )
+
+
+def test_overflow_is_measured_and_unsafe_markdown_cannot_inject_resources():
+    text = (
+        "# Name\n\n<script>secret-script</script>\n\n![image](file:///etc/passwd)\n\n[unsafe](javascript:alert(1))\n\n"
+        + "\n".join(
+            f"- Achievement number {i}: built a reliable service for a demanding team."
+            for i in range(100)
+        )
+    )
+    result = render_document(text)
+    pdf = PdfReader(io.BytesIO(result.pdf))
+    assert len(pdf.pages) == result.pages > 1
+    content = "".join(p.extract_text() for p in pdf.pages)
+    assert "secret-script" not in content and "root:" not in content
+    for page in pdf.pages:
+        assert all(
+            not str(a.get_object().get("/A", {}).get("/URI", "")).startswith(
+                ("file:", "javascript:")
+            )
+            for a in page.get("/Annots", [])
+        )
+
+
+def test_revisions_preserve_edits_and_snapshots_and_reject_stale_save(local):
+    app, owner, draft = local
+    store = app.state.documents
+    first = store.revision(owner, draft)
+    number = store.save(owner, draft, 1, first["resume_md"] + "\nMy edit.", "My letter.", "Letter")
+    assert number == 2 and store.revision(owner, draft, 1) == first
+    with pytest.raises(Conflict):
+        store.save(owner, draft, 1, "stale", "stale", "A4")
+    assert store.revision(owner, draft)["cover_md"] == "My letter."
+    with pytest.raises(LookupError):
+        store.get(owner + 100, draft)
+
+
+def test_native_editor_exports_matching_revision_and_explicit_overflow(local):
+    app, owner, draft = local
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        page = client.get(f"/applications/{draft}")
+        assert page.status_code == 200 and "1 page" in page.text
+        node = LexborHTMLParser(page.text).css_first('input[name="csrf_token"]')
+        assert node is not None
+        response = client.post(
+            f"/applications/{draft}/save",
+            data={
+                "csrf_token": node.attributes["value"],
+                "revision": "1",
+                "resume_md": "# Zoë Example\n\nMy human edit.",
+                "cover_md": "# Zoë Example\n\nMy letter.",
+                "paper": "A4",
+            },
+            headers={"Origin": "http://localhost:8000", "Accept": "application/json"},
+        )
+        assert response.json()["revision"] == 2
+        exported = client.get(f"/applications/{draft}/resume.pdf?revision=2")
+        assert exported.status_code == 200
+        assert "My human edit" in PdfReader(io.BytesIO(exported.content)).pages[0].extract_text()
+        assert "frame-ancestors 'self'" in exported.headers["Content-Security-Policy"]
+        both = client.get(f"/applications/{draft}/download.zip?revision=1")
+        with zipfile.ZipFile(io.BytesIO(both.content)) as archive:
+            assert set(archive.namelist()) == {"resume.pdf", "cover_letter.pdf"}
+            assert (
+                "reliable API"
+                in PdfReader(io.BytesIO(archive.read("resume.pdf"))).pages[0].extract_text()
+            )
+        long = "# Name\n\n" + "\n".join(
+            "- A long achievement about building reliable services for real teams."
+            for _ in range(100)
+        )
+        app.state.documents.save(owner, draft, 2, long, "Letter", "A4")
+        assert client.get(f"/applications/{draft}/resume.pdf").status_code == 409
+        assert client.get(f"/applications/{draft}/resume.pdf?allow_overflow=1").status_code == 200

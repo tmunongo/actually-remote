@@ -344,3 +344,55 @@ writing_settings = table(
     text("data_json", required=True, default="{}"),
     text("key_ciphertext"),
 )
+
+application_drafts = table(
+    "application_drafts",
+    pk(),
+    user_id(),
+    Column("job_id", Integer, ForeignKey("jobs.id", ondelete="SET NULL")),
+    text("company", required=True),
+    text("title", required=True),
+    text("job_snapshot_json", required=True),
+    text("career_snapshot_json", required=True),
+    integer("current_revision", required=True, default="1"),
+    integer("sequence", required=True, default="1"),
+    text("status", required=True, default="draft"),
+    text("created_at", required=True),
+    text("updated_at", required=True),
+)
+Index(
+    "ix_application_drafts_user_updated",
+    application_drafts.c.user_id,
+    application_drafts.c.updated_at,
+)
+document_revisions = table(
+    "document_revisions",
+    Column(
+        "draft_id",
+        Integer,
+        ForeignKey("application_drafts.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("number", Integer, primary_key=True),
+    text("resume_md", required=True),
+    text("cover_md", required=True),
+    text("paper", required=True),
+    text("sources_json", required=True, default="[]"),
+    text("kind", required=True, default="edit"),
+    text("created_at", required=True),
+)
+document_runs = table(
+    "document_runs",
+    pk(),
+    Column(
+        "draft_id", Integer, ForeignKey("application_drafts.id", ondelete="CASCADE"), nullable=False
+    ),
+    text("mode", required=True),
+    text("status", required=True),
+    integer("input_revision", required=True),
+    text("snapshot_json", required=True),
+    integer("candidate_revision"),
+    text("message"),
+    text("created_at", required=True),
+    text("updated_at", required=True),
+)

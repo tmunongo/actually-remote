@@ -103,3 +103,31 @@
   .achievement-entry { padding: .75rem 0; border-bottom: 1px solid var(--rule); }
   .save-bar { display: flex; gap: 1rem; align-items: center; padding-block: 1rem; position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); }
 }
+@layer layout {
+  .application-workspace { max-width: 1600px; margin: 2rem auto 4rem; padding-inline: 1.5rem; }
+  .application-heading, .page-heading, .document-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .application-heading h1 { font-size: 1.8rem; margin-bottom: 0; }
+  .application-heading .eyebrow { margin-top: 1rem; margin-bottom: .25rem; }
+  .document-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+  .pdf-preview { position: sticky; top: 90px; }
+  .pdf-preview iframe { width: 100%; height: 78dvh; min-height: 500px; border: 1px solid var(--rule); background: white; }
+  .editor-options { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+  .editor-options select { width: auto; margin: 0; }
+  .editor-options #save-status { margin-left: auto; }
+  .document-context { margin-top: 2rem; max-width: 60rem; }
+  @media (max-width: 60rem) { .document-grid { grid-template-columns: 1fr; } .pdf-preview { position: static; } .application-workspace { padding-inline: 1rem; } }
+}
+@layer components {
+  .button-link { background: var(--accent); color: var(--on-accent); padding: .6rem 1rem; border-radius: 5px; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+  .application-list { padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+  .application-list li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 1.25rem 0; border-bottom: 1px solid var(--rule); }
+  .application-list a { text-decoration: none; }
+  .application-list a strong, .application-list a span { display: block; }
+  .application-list a strong { color: var(--ink); margin-bottom: .25rem; }
+  .export-links { display: flex; flex-wrap: wrap; gap: 1.25rem; font-size: .875rem; }
+  .export-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .markdown-editor { font: .875rem/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 2; margin-top: .75rem; }
+  .document-context > details { border-top: 1px solid var(--rule); padding-block: .5rem; }
+  .preserve-lines { white-space: pre-wrap; }
+  [data-document-tab][aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+}

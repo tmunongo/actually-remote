@@ -6,7 +6,7 @@ The local-first integration requested on 2026-11-22 supersedes the historical pu
 | --- | --- | --- |
 | 1 | Local workspace and quiet modern UI foundation | Complete: 190 tests, Ruff and Pyright |
 | 2 | Career profile, achievement bank, encrypted local settings | Complete: 194 tests, Ruff and Pyright |
-| 3 | Markdown editor, revisions and measured PDF export | Pending |
+| 3 | Markdown editor, revisions and measured PDF export | Complete: 199 tests, Ruff and Pyright |
 | 4 | Gemini tailoring, generation status and fitting proposals | Pending |
 | 5 | Application workflow, responsive/browser verification and documentation | Pending |
 

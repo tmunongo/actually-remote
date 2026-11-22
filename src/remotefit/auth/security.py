@@ -95,6 +95,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             response = PlainTextResponse("Something went wrong. Please try again.", status_code=500)
         for name, value in HEADERS.items():
             response.headers[name] = value
+        if response.headers.get("content-type", "").startswith("application/pdf"):
+            response.headers["Content-Security-Policy"] = CSP.replace(
+                "frame-ancestors 'none'", "frame-ancestors 'self'"
+            )
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["X-Request-ID"] = request_id
         route = request.scope.get("route")

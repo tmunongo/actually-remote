@@ -7,6 +7,7 @@ from sqlalchemy import Engine, delete, func, insert, select, update
 
 from remotefit.store.clock import instant
 from remotefit.store.models import (
+    application_drafts,
     applications,
     audit_log,
     career_profiles,
@@ -58,6 +59,7 @@ class PersonalStore:
                 oauth_identities,
                 user_job_state,
                 applications,
+                application_drafts,
                 saved_searches,
                 audit_log,
             ):
@@ -65,6 +67,18 @@ class PersonalStore:
                     dict(row)
                     for row in conn.execute(
                         select(table).where(table.c.user_id == user_id)
+                    ).mappings()
+                ]
+            from remotefit.store.models import document_revisions, document_runs
+
+            owned_drafts = select(application_drafts.c.id).where(
+                application_drafts.c.user_id == user_id
+            )
+            for dependent in (document_revisions, document_runs):
+                result[dependent.name] = [
+                    dict(row)
+                    for row in conn.execute(
+                        select(dependent).where(dependent.c.draft_id.in_(owned_drafts))
                     ).mappings()
                 ]
             result["writing_settings"] = [

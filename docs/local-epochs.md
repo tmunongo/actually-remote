@@ -12,3 +12,9 @@ Career facts and achievement records have stable IDs, enable/exclude controls, t
 
 Verification: 194 tests, Ruff and Pyright passed, including import deduplication/date conflicts, staged review, stale edits, encryption/restart/removal and native settings forms. The real input files were staged for review in the ignored local database, with a pre-integration SQLite copy retained locally. No real API key was read or used.
 
+## Epoch 3
+
+Added application/job snapshots, immutable numbered document revisions, compare-and-swap saves, a Markdown editor with serialized autosave, PDF preview, explicit multi-page export and ZIP downloads. History exports use the selected revision. Rendering runs in bounded child processes with a timeout, bundled fonts and a resource allowlist; unsafe Markdown cannot load arbitrary files or URLs. The MIT notice ships with the adapted stylesheet.
+
+Verification: 199 tests, Ruff and Pyright passed. Independent pypdf checks confirm page counts, A4/Letter dimensions, Unicode text, hyperlink annotations, overflow, revision consistency and ZIP contents. The macOS worker supplies the Homebrew dynamic-library path. Dependency locking selected Google SDK 3.6.1, WeasyPrint 70 and compatible Tenacity 9.1.4; existing ingestion checks still pass.
+

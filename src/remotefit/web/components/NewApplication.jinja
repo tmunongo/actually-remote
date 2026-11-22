@@ -1,0 +1,8 @@
+{#def viewer, countries, error #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="New application"><section class="page-column"><p class="eyebrow">Apply beyond the catalogue</p><h1>New application</h1>
+{% if error %}<p class="error" role="alert">{{ error }} <a href="/career">Open your career profile</a></p>{% endif %}
+<form method="post" action="/applications"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+<label for="company">Company</label><input id="company" name="company" required maxlength="300">
+<label for="job-title">Role title</label><input id="job-title" name="title" required maxlength="300">
+<label for="job-description">Full job description</label><textarea id="job-description" name="description" rows="16" required maxlength="100000"></textarea>
+<button>Create application</button></form></section></BaseLayout>

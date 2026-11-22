@@ -1,0 +1,6 @@
+{#def viewer, countries, drafts, error #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Applications"><section class="page-column career-page">
+<div class="page-heading"><div><p class="eyebrow">Your work in progress</p><h1>Applications</h1></div><a class="button-link" href="/applications/new">New application</a></div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if drafts %}<ul class="application-list">{% for draft in drafts %}<li><a href="/applications/{{ draft.id }}"><strong>{{ draft.title }}</strong><span>{{ draft.company }}</span></a><span class="help">{{ draft.status | capitalize }} · {{ draft.updated_at[:10] }}</span></li>{% endfor %}</ul>{% else %}<div class="empty-state"><h2>A place for each application</h2><p>Choose a job and generate application documents, or paste a job description to begin.</p><a href="/applications/new">Paste a job description →</a></div>{% endif %}
+</section></BaseLayout>
