@@ -11,6 +11,7 @@ from starlette.staticfiles import StaticFiles
 
 from remotefit.auth.rate_limit import MemoryRateLimiter
 from remotefit.auth.security import HealthTrustedHostMiddleware, SecurityMiddleware, check_csrf
+from remotefit.career.store import CareerStore
 from remotefit.ops.logging import configure
 from remotefit.services.catalog import CatalogService
 from remotefit.services.eligibility_config import load_policy
@@ -26,6 +27,7 @@ from remotefit.store.search import SQLiteSearchIndex
 from remotefit.web.assets import ComponentAssets
 from remotefit.web.render import Renderer
 from remotefit.web.routes.browse import router as browse_router
+from remotefit.web.routes.career import router as career_router
 from remotefit.web.routes.identity import router
 from remotefit.web.routes.importing import router as import_router
 from remotefit.web.routes.public import router as public_router
@@ -57,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = build_engine(settings.database_url)
+    app.state.career = CareerStore(app.state.engine)
     app.state.workspace = LocalWorkspace(app.state.engine)
     app.state.profiles = ProfileService(PersonalStore(app.state.engine))
     app.state.limiter = MemoryRateLimiter(settings.secret_key.get_secret_value())
@@ -87,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityMiddleware)
     app.include_router(router)
     app.include_router(browse_router)
+    app.include_router(career_router)
     app.include_router(import_router)
     app.include_router(public_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

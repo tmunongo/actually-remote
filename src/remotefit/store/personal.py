@@ -9,6 +9,7 @@ from remotefit.store.clock import instant
 from remotefit.store.models import (
     applications,
     audit_log,
+    career_profiles,
     gold_jobs,
     login_tokens,
     oauth_identities,
@@ -17,6 +18,7 @@ from remotefit.store.models import (
     sessions,
     user_job_state,
     users,
+    writing_settings,
 )
 
 
@@ -51,6 +53,7 @@ class PersonalStore:
             }
             for table in (
                 profiles,
+                career_profiles,
                 sessions,
                 oauth_identities,
                 user_job_state,
@@ -64,6 +67,12 @@ class PersonalStore:
                         select(table).where(table.c.user_id == user_id)
                     ).mappings()
                 ]
+            result["writing_settings"] = [
+                {k: v for k, v in row.items() if k != "key_ciphertext"}
+                for row in conn.execute(
+                    select(writing_settings).where(writing_settings.c.user_id == user_id)
+                ).mappings()
+            ]
             result["login_tokens"] = [
                 dict(row)
                 for row in conn.execute(

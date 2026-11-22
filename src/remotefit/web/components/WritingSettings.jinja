@@ -1,0 +1,15 @@
+{#def viewer, countries, settings, has_key, error, saved #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Settings">
+<section class="page-column"><p class="eyebrow">Local workspace</p><h1>Settings</h1>
+<p><a href="/profile">Hiring preferences & country →</a></p>
+{% if saved %}<p class="notice" role="status">Settings saved.</p>{% endif %}{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form action="/settings" method="post" autocomplete="off"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+<fieldset><legend>Gemini</legend><p class="help">{{ 'A key is saved locally and encrypted.' if has_key else 'Add your own key to generate application documents.' }} Career information is sent to Google only when you request generation or fitting.</p>
+<label for="api-key">{{ 'Replace API key' if has_key else 'API key' }}</label><input id="api-key" name="api_key" type="password" autocomplete="new-password" maxlength="512">
+{% if has_key %}<label class="check"><input type="checkbox" name="remove_key">Remove saved key</label>{% endif %}
+<label for="model">Model</label><input id="model" name="model" value="{{ settings.model }}" required maxlength="100">
+</fieldset><fieldset><legend>Writing & documents</legend>
+<label for="paper">Default page size</label><select id="paper" name="paper">{% for size in ['A4','Letter'] %}<option{% if settings.paper == size %} selected{% endif %}>{{ size }}</option>{% endfor %}</select>
+<label for="guidance">Writing guidance</label><textarea id="guidance" name="guidance" rows="5" maxlength="10000">{{ settings.guidance }}</textarea><p class="help">Describe your preferred voice and anything you want the writer to avoid.</p>
+</fieldset><button>Save settings</button></form></section>
+</BaseLayout>

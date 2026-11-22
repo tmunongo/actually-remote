@@ -92,3 +92,14 @@
   .results-header { border-bottom-color: var(--rule); }
   .eyebrow { letter-spacing: .04em; font-size: .75rem; }
 }
+@layer base {
+  textarea { display: block; width: 100%; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--control-border); border-radius: 5px; padding: .65rem .8rem; resize: vertical; margin-bottom: 1rem; }
+  summary { cursor: pointer; min-height: 44px; padding-block: .65rem; }
+}
+@layer components {
+  .career-page { width: min(100% - 2rem, 60rem); }
+  .career-block { border-top: 1px solid var(--rule); padding-block: .75rem; }
+  .career-block summary .help { display: block; margin-top: .25rem; }
+  .achievement-entry { padding: .75rem 0; border-bottom: 1px solid var(--rule); }
+  .save-bar { display: flex; gap: 1rem; align-items: center; padding-block: 1rem; position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); }
+}

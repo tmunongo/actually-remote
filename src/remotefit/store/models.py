@@ -329,3 +329,18 @@ catalog_revision = table(
 )
 
 Index("ix_audit_user_action_at", audit_log.c.user_id, audit_log.c.action, audit_log.c.at)
+
+career_profiles = table(
+    "career_profiles",
+    user_id(primary=True),
+    integer("revision", required=True, default="0"),
+    text("data_json", required=True, default="{}"),
+    text("pending_json"),
+    text("sources_json", required=True, default="{}"),
+)
+writing_settings = table(
+    "writing_settings",
+    user_id(primary=True),
+    text("data_json", required=True, default="{}"),
+    text("key_ciphertext"),
+)

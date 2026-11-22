@@ -67,7 +67,7 @@ async def check_csrf(request: Request) -> None:
         same_origin = False
     if not same_origin:
         raise HTTPException(403, "Request origin is missing or does not match")
-    form = await request.form(max_files=0, max_fields=128, max_part_size=65536)
+    form = await request.form(max_files=0, max_fields=4096, max_part_size=2_000_000)
     supplied = request.headers.get("x-csrf-token") or str(form.get("csrf_token", ""))
     if not supplied.isascii() or len(supplied) > 512:
         raise HTTPException(403, "Invalid CSRF token")
@@ -120,7 +120,12 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             chunks = []
             async for chunk in request.stream():
                 size += len(chunk)
-                if size > 65536:
+                limit = (
+                    2_000_000
+                    if request.url.path.startswith(("/career", "/applications"))
+                    else 65536
+                )
+                if size > limit:
                     response = PlainTextResponse("Request body too large", status_code=413)
                     break
                 chunks.append(chunk)

@@ -251,3 +251,20 @@ def production_serve() -> None:
 
 if __name__ == "__main__":
     app()
+
+
+@app.command("career-import")
+def career_import(resume: Path, achievements: Path) -> None:
+    """Stage local Markdown files for review at /career; originals stay untouched."""
+    from remotefit.career.importing import import_career
+    from remotefit.career.store import CareerStore
+    from remotefit.services.workspace import LocalWorkspace
+
+    migrate()
+    engine = build_engine(Settings().database_url)
+    try:
+        proposal = import_career(resume.read_text(), achievements.read_text())
+        CareerStore(engine).stage(LocalWorkspace(engine).owner().id, proposal)
+        typer.echo("Import staged. Open /career to review facts and save.")
+    finally:
+        engine.dispose()

@@ -1,0 +1,45 @@
+{#def viewer, countries, profile, revision, pending, reviewing, error #}
+<BaseLayout viewer={{ viewer }} countries={{ countries }} title="Your career">
+<section class="page-column career-page">
+  <p class="eyebrow">Your source material</p><h1>Career & achievements</h1>
+  <p class="help">Keep the full story here. Each application selects the achievements that matter for that role.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if pending %}<div class="notice"><strong>{{ 'Review your import' if reviewing else 'An import is ready to review' }}</strong><p>Your active career profile changes only when you save this review.</p>{% if not reviewing %}<a href="/career?review=1">Review import</a>{% endif %}{% if reviewing %}<ul>{% for warning in pending.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
+  <form action="/career" method="post">
+    <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><input type="hidden" name="revision" value="{{ revision }}"><input type="hidden" name="accept_import" value="{{ '1' if reviewing else '0' }}">
+    <fieldset><legend>Base résumé facts</legend>
+      <label for="career-name">Name</label><input id="career-name" name="name" value="{{ profile.name }}" required maxlength="200">
+      <label for="contacts">Contact details & links <span class="help">One per line; Markdown links work.</span></label><textarea id="contacts" name="contacts" rows="5">{{ profile.contacts | join('\n') }}</textarea>
+      <label for="summary">Base summary</label><textarea id="summary" name="summary" rows="4">{{ profile.summary }}</textarea>
+      <label for="skills">Skills <span class="help">One category or skill per line.</span></label><textarea id="skills" name="skills" rows="5">{{ profile.skills | join('\n') }}</textarea>
+    </fieldset>
+    {% for block in profile.blocks %}<details class="career-block"><summary><strong>{{ block.heading }}</strong><span class="help">{{ block.section }} · {{ block.dates }} · {{ block.bullets | length }} achievements</span></summary>
+      <label for="heading-{{ block.id }}">Role, project or qualification</label><input id="heading-{{ block.id }}" name="block.{{ block.id }}.heading" value="{{ block.heading }}" required>
+      <label for="dates-{{ block.id }}">Dates</label><input id="dates-{{ block.id }}" name="block.{{ block.id }}.dates" value="{{ block.dates }}">
+      {% for bullet in block.bullets %}<div class="achievement-entry">
+        <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.enabled"{% if bullet.enabled %} checked{% endif %}>Available for tailoring · achievement {{ loop.index }}</label>
+        <label class="sr-only" for="text-{{ bullet.id }}">Achievement {{ loop.index }}</label><textarea id="text-{{ bullet.id }}" name="bullet.{{ bullet.id }}.text" rows="3">{{ bullet.text }}</textarea>
+        <label for="tags-{{ bullet.id }}" class="help">Tags, separated by commas</label><input id="tags-{{ bullet.id }}" name="bullet.{{ bullet.id }}.tags" value="{{ bullet.tags | join(', ') }}">
+      </div>{% endfor %}
+      <label for="new-{{ block.id }}">Add achievements <span class="help">One per line.</span></label><textarea id="new-{{ block.id }}" name="block.{{ block.id }}.new" rows="3"></textarea>
+      <label class="check"><input type="checkbox" name="block.{{ block.id }}.remove">Remove this entry when saving</label>
+    </details>{% endfor %}
+    <details class="career-block"><summary>Add a role, project or qualification</summary>
+      <label for="new-section">Section</label><select id="new-section" name="new.section"><option>Experience</option><option>Projects</option><option>Education</option></select>
+      <label for="new-heading">Heading</label><input id="new-heading" name="new.heading">
+      <label for="new-dates">Dates</label><input id="new-dates" name="new.dates">
+      <label for="new-bullets">Achievements, one per line</label><textarea id="new-bullets" name="new.bullets" rows="5"></textarea>
+    </details>
+    <div class="save-bar"><button>{{ 'Accept import & save career' if reviewing else 'Save career' }}</button>{% if reviewing %}<a href="/career">Return to active career</a>{% endif %}</div>
+  </form>
+  <details class="ruled"{% if not profile.name and not pending %} open{% endif %}><summary>Import existing Markdown</summary>
+    <p class="help">Importing creates a proposal for review. Original files are never changed.</p>
+    <form action="/career/import" method="post">
+      <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+      <label for="base-import">Base résumé Markdown</label><input type="file" accept=".md,.txt" data-markdown-target="base-import" aria-label="Load base résumé file"><textarea id="base-import" name="base" rows="8" required></textarea>
+      <label for="bank-import">Additional achievements Markdown</label><input type="file" accept=".md,.txt" data-markdown-target="bank-import" aria-label="Load achievement bank file"><textarea id="bank-import" name="bank" rows="8"></textarea>
+      <button class="secondary">Review import</button>
+    </form>
+  </details>
+</section>
+</BaseLayout>
