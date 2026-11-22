@@ -1,3 +1,4 @@
+import difflib
 import io
 import json
 import re
@@ -65,7 +66,15 @@ async def create_application(request: Request):
         profile,
         settings.paper,
     )
+    if form.get("generate") == "1":
+        request.app.state.generation.start(
+            owner(request), draft_id, 1, initial=True, timezone=generation_timezone(request)
+        )
     return RedirectResponse(f"/applications/{draft_id}", status_code=303)
+
+
+def generation_timezone(request: Request) -> str:
+    return request.app.state.profiles.get(owner(request)).get("timezone") or "Africa/Harare"
 
 
 @router.post("/jobs/{job_id}/application")
@@ -88,6 +97,9 @@ async def job_application(request: Request, job_id: int):
         },
         profile,
         settings.paper,
+    )
+    request.app.state.generation.start(
+        owner(request), draft_id, 1, initial=True, timezone=generation_timezone(request)
     )
     return RedirectResponse(f"/applications/{draft_id}", status_code=303)
 
@@ -114,7 +126,21 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         career=CareerProfile.model_validate_json(draft["career_snapshot_json"]),
         pages=pages,
         error=error,
-        runs=[],
+        runs=request.app.state.documents.runs(owner(request), draft_id),
+        sources=json.loads(document["sources_json"]),
+        comparison="\n".join(
+            difflib.unified_diff(
+                request.app.state.documents.revision(owner(request), draft_id)[
+                    "resume_md"
+                ].splitlines(),
+                document["resume_md"].splitlines(),
+                fromfile="Current résumé",
+                tofile="Proposed résumé",
+                lineterm="",
+            )
+        )
+        if revision and revision != draft["current_revision"]
+        else "",
         active=revision is None or revision == draft["current_revision"],
     )
 
@@ -238,4 +264,37 @@ def download_both(request: Request, draft_id: int, revision: int | None = None):
         output.getvalue(),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="application-{draft["id"]}.zip"'},
+    )
+
+
+@router.post("/applications/{draft_id}/generate")
+async def generate_documents(request: Request, draft_id: int):
+    draft_for(request, draft_id)
+    form = await request.form()
+    try:
+        mode = str(form.get("mode", "generate"))
+        if mode not in {"generate", "fit"}:
+            raise ValueError("Invalid action")
+        request.app.state.generation.start(
+            owner(request),
+            draft_id,
+            int(str(form.get("revision", "0"))),
+            "fit" if mode == "fit" else "generate",
+            timezone=generation_timezone(request),
+        )
+    except Conflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ValueError:
+        raise HTTPException(422, "Invalid generation request") from None
+    return RedirectResponse(f"/applications/{draft_id}", status_code=303)
+
+
+@router.get("/applications/{draft_id}/generation-status")
+def generation_status(request: Request, draft_id: int):
+    draft = draft_for(request, draft_id)
+    return request.app.state.renderer.response(
+        request,
+        "GenerationStatus",
+        draft=draft,
+        runs=request.app.state.documents.runs(owner(request), draft_id),
     )

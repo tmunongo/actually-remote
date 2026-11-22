@@ -22,6 +22,9 @@ def compose_resume(
             bullets = [
                 b for b in block.bullets if b.enabled and (selected is None or b.id in selected)
             ]
+            if selected is not None:
+                ordering = {key: index for index, key in enumerate(selected)}
+                bullets.sort(key=lambda bullet: ordering[bullet.id])
             if selected is not None and not bullets and section != "Education":
                 continue
             text = (

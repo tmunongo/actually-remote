@@ -53,6 +53,7 @@
         return;
       }
       revision.value = String(result.revision);
+      document.querySelectorAll('[data-run-form] input[name="revision"]').forEach(field => { field.value = revision.value; });
       text(`Saved · revision ${result.revision}`);
       preview();
     } catch { dirty = true; text("Not saved. Check the connection, then use Save documents to retry."); }
@@ -66,5 +67,13 @@
   document.querySelectorAll("[data-export]").forEach(link => link.addEventListener("click", event => {
     if (dirty || saving || conflicted) { event.preventDefault(); text("Save your latest edits before downloading."); if (!conflicted) save(); }
   }));
+  document.querySelectorAll("[data-run-form]").forEach(runForm => runForm.addEventListener("submit", event => {
+    if (dirty || saving || conflicted) { event.preventDefault(); text("Save your edits before requesting a proposal."); if (!conflicted) save(); }
+  }));
+  document.addEventListener("htmx:afterSwap", event => {
+    if (event.detail.target.id !== "generation-status") return;
+    const current = document.getElementById("generation-status").dataset.currentRevision;
+    if (Number(current) > Number(revision.value) && !dirty && !saving && !conflicted) window.location.replace(base);
+  });
   window.addEventListener("beforeunload", event => { if (dirty || saving) { event.preventDefault(); event.returnValue = ""; } });
 })();

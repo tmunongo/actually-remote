@@ -1,0 +1,278 @@
+import asyncio
+import json
+
+import pytest
+
+from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
+from remotefit.career.store import Conflict
+from remotefit.documents.gemini import FitProposal
+from remotefit.documents.generation import Generation
+from remotefit.settings import Settings
+from remotefit.store.migrate import migrate
+from remotefit.web.app import create_app
+
+
+class Writer:
+    def __init__(self, source_id, *, release=None, malformed=False, failure=None):
+        self.source_id = source_id
+        self.release = release
+        self.malformed = malformed
+        self.failure = failure
+        self.calls = 0
+
+    async def complete(self, api_key, model, instruction, payload, schema):
+        self.calls += 1
+        if self.release:
+            await self.release.wait()
+        if self.failure:
+            raise self.failure
+        if self.malformed:
+            return '{"summary":"not a complete document"}'
+        if schema is FitProposal:
+            return json.dumps({"resume_md": "# Sample Person\n\nA proposed shorter résumé."})
+        assert "unused-disabled" not in json.dumps(payload)
+        return json.dumps(
+            {
+                "summary": "A backend engineer building reliable APIs.",
+                "skill_indices": [0],
+                "achievements": [
+                    {
+                        "source_id": self.source_id,
+                        "text": "Reduced processing time by 40% with Python.",
+                    }
+                ],
+                "cover_body": (
+                    "Dear Acme team,\n\nI build reliable APIs and improved "
+                    "processing time by 40%. I would bring this experience "
+                    "to your team.\n\nSample Person"
+                ),
+            }
+        )
+
+
+@pytest.fixture
+def local(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/generation.db")
+    migrate()
+    app = create_app(Settings())
+    owner = app.state.workspace.owner().id
+    bullet = Achievement(text="Reduced processing time by 40% with Python.")
+    profile = CareerProfile(
+        name="Sample Person",
+        contacts=["<sample@example.org>"],
+        blocks=[
+            CareerBlock(
+                heading="Engineer, Acme",
+                dates="2023 -- Present",
+                bullets=[bullet, Achievement(text="unused-disabled", enabled=False)],
+            )
+        ],
+        skills=["Python, SQL"],
+    )
+    app.state.career.save(owner, profile, 0)
+    app.state.career.set_preferences(owner, WritingSettings(), "synthetic-key")
+    draft = app.state.documents.create(
+        owner,
+        {"company": "Acme", "title": "Engineer", "description": "Build reliable APIs."},
+        profile,
+        "A4",
+    )
+    return app, owner, draft, bullet.id
+
+
+async def finish(generation):
+    await asyncio.gather(*generation.tasks)
+
+
+def test_generation_selects_sources_measures_pdf_and_keeps_snapshot(local):
+    app, owner, draft, source = local
+    writer = Writer(source)
+    generation = Generation(app.state.documents, app.state.career, writer)
+
+    async def exercise():
+        generation.start(owner, draft, 1, initial=True)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    result = app.state.documents.revision(owner, draft)
+    assert result["number"] == 2 and "Engineer, Acme" in result["resume_md"]
+    assert "2023 -- Present" in result["resume_md"]
+    assert json.loads(result["sources_json"])[0]["id"] == source
+    assert writer.calls == 1
+    assert app.state.documents.runs(owner, draft)[0]["status"] == "ready"
+    assert "synthetic-key" not in app.state.documents.get(owner, draft)["career_snapshot_json"]
+
+
+def test_edits_during_generation_survive_and_result_becomes_candidate(local):
+    app, owner, draft, source = local
+
+    async def exercise():
+        release = asyncio.Event()
+        generation = Generation(
+            app.state.documents, app.state.career, Writer(source, release=release)
+        )
+        generation.start(owner, draft, 1, initial=True)
+        await asyncio.sleep(0)
+        with pytest.raises(Conflict):
+            generation.start(owner, draft, 1)
+        app.state.documents.save(
+            owner, draft, 1, "# Sample Person\n\nMy human edit.", "My letter.", "A4"
+        )
+        release.set()
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert "My human edit" in app.state.documents.revision(owner, draft)["resume_md"]
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "ready" and run["candidate_revision"] == 3
+    assert "40%" in app.state.documents.revision(owner, draft, 3)["resume_md"]
+
+
+def test_fitting_is_reviewable_and_does_not_replace_manual_work(local):
+    app, owner, draft, source = local
+    generation = Generation(app.state.documents, app.state.career, Writer(source))
+    before = app.state.documents.revision(owner, draft)
+
+    async def exercise():
+        generation.start(owner, draft, 1, "fit")
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert app.state.documents.revision(owner, draft) == before
+    assert app.state.documents.revision(owner, draft, 2)["kind"] == "fit"
+
+
+@pytest.mark.parametrize("mode", ["malformed", "quota", "missing-key"])
+def test_failed_generation_preserves_documents_and_redacts_errors(local, mode):
+    app, owner, draft, source = local
+
+    class QuotaError(Exception):
+        code = 429
+
+    if mode == "missing-key":
+        app.state.career.set_preferences(owner, WritingSettings(), remove=True)
+    writer = Writer(
+        source,
+        malformed=mode == "malformed",
+        failure=QuotaError("synthetic-key PRIVATE") if mode == "quota" else None,
+    )
+    generation = Generation(app.state.documents, app.state.career, writer)
+    before = app.state.documents.revision(owner, draft)
+
+    async def exercise():
+        generation.start(owner, draft, 1)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    result = app.state.documents.runs(owner, draft)[0]
+    assert result["status"] == "failed"
+    assert "synthetic-key" not in result["message"] and "PRIVATE" not in result["message"]
+    assert app.state.documents.revision(owner, draft) == before
+    assert writer.calls == (0 if mode == "missing-key" else 1)
+
+
+def test_interrupted_runs_are_not_automatically_retried(local):
+    app, owner, draft, _ = local
+    app.state.documents.begin_run(owner, draft, 1, "generate", {})
+    app.state.documents.recover_runs()
+    assert app.state.documents.runs(owner, draft)[0]["status"] == "interrupted"
+
+
+def test_gemini_adapter_uses_stateless_requests_without_key_in_payload(monkeypatch):
+    from types import SimpleNamespace
+
+    from remotefit.documents.gemini import GeminiWriter, TailoredApplication
+
+    captured = {}
+
+    class AsyncClient:
+        def __init__(self):
+            self.interactions = self
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(output_text='{"ok":true}')
+
+    class Client:
+        def __init__(self, **kwargs):
+            self.aio = AsyncClient()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("remotefit.documents.gemini.genai.Client", Client)
+    result = asyncio.run(
+        GeminiWriter().complete(
+            "private-key",
+            "gemini-3.8-flash",
+            "Write factually.",
+            {"job": "A synthetic role"},
+            TailoredApplication,
+        )
+    )
+    assert result == '{"ok":true}'
+    assert captured["store"] is False
+    assert "previous_interaction_id" not in captured
+    assert "private-key" not in json.dumps(captured)
+
+
+def test_job_generate_uses_full_stored_description_and_does_not_mark_applied(local):
+    import time
+
+    from fastapi.testclient import TestClient
+    from selectolax.lexbor import LexborHTMLParser
+    from sqlalchemy import func, select
+
+    from remotefit.store.models import applications, companies, jobs
+
+    app, owner, _, source = local
+    full = "Full original description. " * 200
+    with app.state.engine.begin() as conn:
+        conn.execute(companies.insert().values(id=1, name="Acme", slug="acme", first_seen_at="now"))
+        conn.execute(
+            jobs.insert().values(
+                id=1,
+                company_id=1,
+                source="lever",
+                external_id="1",
+                title="Engineer",
+                url="https://example.org/job",
+                description_text=full,
+                first_seen_at="now",
+                last_seen_at="now",
+                content_hash="one",
+            )
+        )
+
+    class CaptureWriter(Writer):
+        async def complete(self, api_key, model, instruction, payload, schema):
+            assert payload["job"]["description"] == full
+            return await super().complete(api_key, model, instruction, payload, schema)
+
+    app.state.generation.writer = CaptureWriter(source)
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        node = LexborHTMLParser(client.get("/jobs/1").text).css_first('input[name="csrf_token"]')
+        assert node is not None
+        response = client.post(
+            "/jobs/1/application",
+            data={"csrf_token": node.attributes["value"]},
+            headers={"Origin": "http://localhost:8000"},
+        )
+        assert response.status_code == 200
+        newest = app.state.documents.list(owner)[0]
+        run = {}
+        for _ in range(50):
+            run = app.state.documents.runs(owner, newest["id"])[0]
+            if run["status"] in {"ready", "failed"}:
+                break
+            time.sleep(0.05)
+        assert run["status"] == "ready", run
+        assert client.get(f"/applications/{newest['id']}/generation-status").status_code == 200
+        with app.state.engine.connect() as conn:
+            assert conn.execute(select(func.count()).select_from(applications)).scalar_one() == 0

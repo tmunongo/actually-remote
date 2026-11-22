@@ -2,7 +2,7 @@
 
 import json
 
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Engine, insert, select, true, update
 
 from remotefit.career.models import CareerProfile
 from remotefit.career.store import Conflict
@@ -122,7 +122,7 @@ class DocumentStore:
                 .where(
                     drafts.c.id == draft_id,
                     drafts.c.user_id == owner,
-                    drafts.c.current_revision == expected,
+                    true() if candidate else drafts.c.current_revision == expected,
                 )
                 .values(sequence=drafts.c.sequence + 1, updated_at=instant())
                 .returning(drafts.c.sequence)
@@ -177,3 +177,67 @@ class DocumentStore:
                     updated_at=instant(),
                 )
             )
+
+    def begin_run(self, owner: int, draft_id: int, expected: int, mode: str, snapshot: dict) -> int:
+        from sqlalchemy.exc import IntegrityError
+
+        self.get(owner, draft_id)
+        try:
+            with self.engine.begin() as conn:
+                current = conn.execute(
+                    select(drafts.c.current_revision).where(
+                        drafts.c.id == draft_id, drafts.c.user_id == owner
+                    )
+                ).scalar_one()
+                if current != expected:
+                    raise Conflict("The document changed. Reload before generating.")
+                return conn.execute(
+                    insert(runs)
+                    .values(
+                        draft_id=draft_id,
+                        mode=mode,
+                        status="queued",
+                        input_revision=expected,
+                        snapshot_json=json.dumps(snapshot),
+                        created_at=instant(),
+                        updated_at=instant(),
+                    )
+                    .returning(runs.c.id)
+                ).scalar_one()
+        except IntegrityError:
+            raise Conflict("This application already has a generation in progress.") from None
+
+    def update_run(
+        self, run_id: int, status: str, *, message: str | None = None, candidate: int | None = None
+    ):
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(runs)
+                .where(runs.c.id == run_id)
+                .values(
+                    status=status,
+                    message=message,
+                    candidate_revision=candidate,
+                    updated_at=instant(),
+                )
+            )
+
+    def runs(self, owner: int, draft_id: int) -> list[dict]:
+        self.get(owner, draft_id)
+        with self.engine.connect() as conn:
+            return [
+                dict(row)
+                for row in conn.execute(
+                    select(
+                        runs.c.id,
+                        runs.c.mode,
+                        runs.c.status,
+                        runs.c.input_revision,
+                        runs.c.candidate_revision,
+                        runs.c.message,
+                    )
+                    .where(runs.c.draft_id == draft_id)
+                    .order_by(runs.c.id.desc())
+                    .limit(20)
+                ).mappings()
+            ]

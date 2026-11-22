@@ -396,3 +396,10 @@ document_runs = table(
     text("created_at", required=True),
     text("updated_at", required=True),
 )
+
+Index(
+    "ux_document_runs_active",
+    document_runs.c.draft_id,
+    unique=True,
+    sqlite_where=document_runs.c.status.in_(["queued", "running"]),
+)

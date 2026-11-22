@@ -5,6 +5,7 @@
     <h2>{{ job.title }}</h2><p>{{ job.location }} · {{ job.workplace | capitalize }}</p>
     <p class="detail-salary">{{ job.salary }}</p>
     {% if job.apply_url %}<p><a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">Apply on employer’s site <span class="sr-only">(opens a new tab)</span> ↗</a></p>{% endif %}
+    <form action="/jobs/{{ job.id }}/application" method="post"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><button>Generate application</button></form>
     <Evidence job={{ job }} />
     {% if viewer.signed_in %}
     <form class="detail-state" method="post" action="{{ job.state_url }}" hx-post="{{ job.state_url }}" hx-target="{{ '#detail-panel' if standalone else '#workspace' }}" hx-swap="outerHTML">

@@ -12,6 +12,7 @@ from starlette.staticfiles import StaticFiles
 from remotefit.auth.rate_limit import MemoryRateLimiter
 from remotefit.auth.security import HealthTrustedHostMiddleware, SecurityMiddleware, check_csrf
 from remotefit.career.store import CareerStore
+from remotefit.documents.generation import Generation
 from remotefit.documents.store import DocumentStore
 from remotefit.ops.logging import configure
 from remotefit.services.catalog import CatalogService
@@ -42,9 +43,11 @@ class NoAccessLog(logging.Filter):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.documents.recover_runs()
     try:
         yield
     finally:
+        await app.state.generation.close()
         app.state.engine.dispose()
 
 
@@ -63,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = build_engine(settings.database_url)
     app.state.documents = DocumentStore(app.state.engine)
     app.state.career = CareerStore(app.state.engine)
+    app.state.generation = Generation(app.state.documents, app.state.career)
     app.state.workspace = LocalWorkspace(app.state.engine)
     app.state.profiles = ProfileService(PersonalStore(app.state.engine))
     app.state.limiter = MemoryRateLimiter(settings.secret_key.get_secret_value())

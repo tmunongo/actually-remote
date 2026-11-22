@@ -18,3 +18,9 @@ Added application/job snapshots, immutable numbered document revisions, compare-
 
 Verification: 199 tests, Ruff and Pyright passed. Independent pypdf checks confirm page counts, A4/Letter dimensions, Unicode text, hyperlink annotations, overflow, revision consistency and ZIP contents. The macOS worker supplies the Homebrew dynamic-library path. Dependency locking selected Google SDK 3.6.1, WeasyPrint 70 and compatible Tenacity 9.1.4; existing ingestion checks still pass.
 
+## Epoch 4
+
+Job-page generation uses the full stored description; pasted descriptions work independently. Gemini receives enabled source achievements, writing guidance and a structured output schema with interaction storage disabled. Names, employment headings, dates and education are assembled locally. Invalid/disabled IDs and unsupported bullet metrics are rejected. Initial generation has at most two additional fitting calls. Later generation and fitting create separate candidates; writes made during generation survive. A unique active-run index prevents duplicate concurrent generation for an application. Shutdown/restart marks unfinished work interrupted without retrying paid calls.
+
+Verification: 208 tests, Ruff and Pyright passed. Synthetic writer tests cover selection, provenance, edits during generation, fitting review, malformed output, missing keys, quota redaction, interruption, stateless SDK parameters and the job-page trigger using the full description. No live Gemini call has been made: a key has not been configured in the new local workspace.
+
