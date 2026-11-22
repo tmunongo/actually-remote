@@ -148,3 +148,92 @@ def test_import_keeps_wrapped_achievement_text():
     )
     profile = CareerProfile.model_validate(import_career(source, "")["profile"])
     assert profile.blocks[0].bullets[0].text == "Built a useful API with careful error handling."
+
+
+def test_model_dropdown_offers_current_text_models_and_persists_selection(local):
+    app, owner = local
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        page = client.get("/settings")
+        tree = LexborHTMLParser(page.text)
+        select = tree.css_first('select[name="model"]')
+        assert select is not None
+        options = {node.attributes["value"] for node in select.css("option")}
+        assert {
+            "gemini-4-hydrogen",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-4-argon",
+            "gemini-3.5-flash-lite",
+        } <= options
+        assert "gemini-embedding-2" not in options
+        selected = select.css_first("option[selected]")
+        assert selected is not None and selected.attributes["value"] == "gemini-4-hydrogen"
+        token = tree.css_first('input[name="csrf_token"]')
+        assert token is not None
+        response = client.post(
+            "/settings",
+            data={
+                "csrf_token": token.attributes["value"],
+                "model": "gemini-4-neon",
+                "paper": "A4",
+                "guidance": "Keep my voice.",
+            },
+            headers={"Origin": "http://localhost:8000"},
+        )
+        assert response.status_code == 200
+        assert app.state.career.preferences(owner)[0].model == "gemini-4-neon"
+        saved = LexborHTMLParser(client.get("/settings").text).css_first("#model option[selected]")
+        assert saved is not None and saved.attributes["value"] == "gemini-4-neon"
+
+
+def test_model_dropdown_preserves_older_saved_models_and_the_api_key(local):
+    app, owner = local
+    app.state.career.set_preferences(
+        owner, WritingSettings(model="gemini-previous-text-model"), "synthetic-key"
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        tree = LexborHTMLParser(client.get("/settings").text)
+        selected = tree.css_first("#model option[selected]")
+        assert selected is not None and selected.attributes["value"] == "gemini-previous-text-model"
+        assert tree.css_first('#model optgroup[label="Previously saved"]') is not None
+        token = tree.css_first('input[name="csrf_token"]')
+        assert token is not None
+        response = client.post(
+            "/settings",
+            data={
+                "csrf_token": token.attributes["value"],
+                "model": "gemini-previous-text-model",
+                "paper": "Letter",
+                "guidance": "Write clearly.",
+            },
+            headers={"Origin": "http://localhost:8000"},
+        )
+        assert response.status_code == 200
+        settings, has_key = app.state.career.preferences(owner)
+        assert settings.model == "gemini-previous-text-model" and has_key
+        assert app.state.career.api_key(owner) == "synthetic-key"
+
+
+def test_model_dropdown_rejects_unlisted_choices_without_modifying_settings(local):
+    app, owner = local
+    app.state.career.set_preferences(
+        owner, WritingSettings(model="gemini-3.8-flash"), "synthetic-key"
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        tree = LexborHTMLParser(client.get("/settings").text)
+        token = tree.css_first('input[name="csrf_token"]')
+        assert token is not None
+        response = client.post(
+            "/settings",
+            data={
+                "csrf_token": token.attributes["value"],
+                "model": "gemini-embedding-2",
+                "paper": "A4",
+                "guidance": "Changed",
+                "remove_key": "on",
+            },
+            headers={"Origin": "http://localhost:8000"},
+        )
+        assert response.status_code == 422 and "Choose a model" in response.text
+        settings, has_key = app.state.career.preferences(owner)
+        assert settings.model == "gemini-3.8-flash" and has_key

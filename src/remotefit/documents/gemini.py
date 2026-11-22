@@ -7,6 +7,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from remotefit.career.gemini_models import MODELS_BY_ID
+
 
 class SelectedAchievement(BaseModel):
     source_id: str
@@ -40,6 +42,14 @@ class GeminiWriter:
                 timeout=60000, retry_options=types.HttpRetryOptions(attempts=1)
             ),
         )
+        generation_config: dict[str, float | int | str] = {
+            "temperature": 0.25,
+            "max_output_tokens": 6000,
+        }
+        option = MODELS_BY_ID.get(model)
+        if option and option.thinking_level:
+            # Keep reasoning within the short application-writing output budget.
+            generation_config["thinking_level"] = option.thinking_level
         try:
             async with client.aio as asynchronous:
                 result = await asynchronous.interactions.create(
@@ -51,7 +61,7 @@ class GeminiWriter:
                         "mime_type": "application/json",
                         "schema": schema.model_json_schema(),
                     },
-                    generation_config={"temperature": 0.25, "max_output_tokens": 6000},
+                    generation_config=generation_config,
                     store=False,
                     automatic_continuation=False,
                 )

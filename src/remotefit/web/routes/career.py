@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 from starlette.responses import RedirectResponse
 
+from remotefit.career.gemini_models import CATALOG_CHECKED, MODEL_GUIDE, MODELS_BY_ID, model_groups
 from remotefit.career.importing import import_career
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
 from remotefit.career.store import Conflict
@@ -134,6 +135,9 @@ def settings_page(request: Request, error: str = "", status: int = 200):
         "WritingSettings",
         settings=settings,
         has_key=has_key,
+        model_groups=model_groups(settings.model),
+        model_guide=MODEL_GUIDE,
+        catalog_checked=CATALOG_CHECKED,
         error=error,
         saved=request.query_params.get("saved") == "1",
         status_code=status,
@@ -152,6 +156,9 @@ async def save_settings(request: Request):
         values = WritingSettings.model_validate(
             {k: str(form.get(k, "")) for k in ("paper", "model", "guidance")}
         )
+        current, _ = request.app.state.career.preferences(owner(request))
+        if values.model not in MODELS_BY_ID and values.model != current.model:
+            return settings_page(request, "Choose a model from the dropdown list.", 422)
         key = str(form.get("api_key", ""))
         if len(key) > 512:
             raise ValueError("Invalid key")

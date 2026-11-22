@@ -178,7 +178,20 @@ def test_interrupted_runs_are_not_automatically_retried(local):
     assert app.state.documents.runs(owner, draft)[0]["status"] == "interrupted"
 
 
-def test_gemini_adapter_uses_stateless_requests_without_key_in_payload(monkeypatch):
+@pytest.mark.parametrize(
+    "model,thinking_level",
+    [
+        ("gemini-3.8-flash", None),
+        ("gemini-4-hydrogen", "low"),
+        ("gemini-4-neon", "low"),
+        ("gemini-4-carbon", "low"),
+        ("gemini-4-argon", "low"),
+        ("gemini-3.5-flash-lite", "minimal"),
+    ],
+)
+def test_gemini_adapter_uses_stateless_requests_without_key_in_payload(
+    monkeypatch, model, thinking_level
+):
     from types import SimpleNamespace
 
     from remotefit.documents.gemini import GeminiWriter, TailoredApplication
@@ -210,13 +223,15 @@ def test_gemini_adapter_uses_stateless_requests_without_key_in_payload(monkeypat
     result = asyncio.run(
         GeminiWriter().complete(
             "private-key",
-            "gemini-3.8-flash",
+            model,
             "Write factually.",
             {"job": "A synthetic role"},
             TailoredApplication,
         )
     )
     assert result == '{"ok":true}'
+    assert captured["model"] == model
+    assert captured["generation_config"].get("thinking_level") == thinking_level
     assert captured["store"] is False
     assert "previous_interaction_id" not in captured
     assert "private-key" not in json.dumps(captured)

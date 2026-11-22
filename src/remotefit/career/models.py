@@ -3,6 +3,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
+from remotefit.career.gemini_models import DEFAULT_MODEL
+
 
 def identifier() -> str:
     return uuid4().hex
@@ -41,7 +43,7 @@ class CareerProfile(BaseModel):
 
 
 class WritingSettings(BaseModel):
-    model: str = Field(default="gemini-3.8-flash", pattern=r"^[a-zA-Z0-9_.-]{1,100}$")
+    model: str = Field(default=DEFAULT_MODEL, pattern=r"^[a-zA-Z0-9_.-]{1,100}$")
     paper: Literal["A4", "Letter"] = "A4"
     guidance: str = Field(
         default="Use direct, specific language. Avoid hype and generic claims.", max_length=10000

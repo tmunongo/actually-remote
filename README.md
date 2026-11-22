@@ -42,7 +42,10 @@ when creating an application. No employer application is submitted automatically
    Choose which entries belong in the concise base résumé separately from the
    wider bank. Exclude achievements that should not be sent to the writer.
 2. Open **Settings** and enter your Gemini API key, preferred model and writing
-   guidance. A4 is the default; Letter is available for each application.
+   guidance. Choose a text model from the dropdown; it includes the current
+   Gemini 4 models and Flash-Lite options from [Google’s model guide](https://aistudio.google.com/docs/choosing-a-model).
+   New workspaces default to Gemini 4 Hydrogen; existing selections are preserved.
+   A4 is the default; Letter is available for each application.
 3. Click **Generate application** on a job, or create an application from a pasted
    description. The full stored description is used, rather than the public excerpt.
 4. Edit the Markdown beside the PDF preview. Edits autosave with revision history;
