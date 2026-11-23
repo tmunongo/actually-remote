@@ -11,6 +11,16 @@
   const cover = document.getElementById("cover-editor");
   let selected = "resume", dirty = false, saving = false, conflicted = false, timer;
   function text(message) { if (status) status.textContent = message; }
+  async function refreshHistory() {
+    const number = revision.value;
+    try {
+      const response = await fetch(`${base}/history?revision=${number}`);
+      if (!response.ok) return;
+      const html = await response.text();
+      if (number !== revision.value) return;
+      document.getElementById("version-history").outerHTML = html;
+    } catch { /* The existing version links remain available while offline. */ }
+  }
   async function preview() {
     const number = revision.value;
     document.querySelector('[data-export="resume"]').href = `${base}/resume.pdf?revision=${number}`;
@@ -57,8 +67,10 @@
         return;
       }
       revision.value = String(result.revision);
+      window.history.replaceState(null, "", base);
       document.querySelectorAll('[data-run-form] input[name="revision"]').forEach(field => { field.value = revision.value; });
       text(`Saved · revision ${result.revision}`);
+      refreshHistory();
       preview();
     } catch { dirty = true; text("Not saved. Check the connection, then use Save documents to retry."); return; }
     finally { saving = false; }
@@ -77,8 +89,10 @@
   });
   document.addEventListener("htmx:afterSwap", event => {
     if (event.detail.target.id !== "generation-status") return;
-    const current = document.getElementById("generation-status").dataset.currentRevision;
+    const generation = document.getElementById("generation-status");
+    const current = generation.dataset.currentRevision;
     if (Number(current) > Number(revision.value) && !dirty && !saving && !conflicted) window.location.replace(base);
+    else if (Number(generation.dataset.latestRevision) > Number(document.getElementById("version-history").dataset.latestRevision)) refreshHistory();
   });
   window.addEventListener("beforeunload", event => { if (dirty || saving) { event.preventDefault(); event.returnValue = ""; } });
 })();

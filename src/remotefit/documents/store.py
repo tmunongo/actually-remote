@@ -83,7 +83,7 @@ class DocumentStore:
             return [
                 dict(r)
                 for r in conn.execute(
-                    select(revisions)
+                    select(revisions.c.number, revisions.c.kind, revisions.c.created_at)
                     .where(revisions.c.draft_id == draft_id)
                     .order_by(revisions.c.number.desc())
                 ).mappings()

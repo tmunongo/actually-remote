@@ -1,7 +1,7 @@
 {#def viewer, draft, runs #}
 {% set current_runs = runs[:1] %}
 {% set running = current_runs | selectattr('status', 'in', ['queued','running']) | list %}
-<section id="generation-status" class="generation-status"{% if running %} hx-get="/applications/{{ draft.id }}/generation-status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %} data-current-revision="{{ draft.current_revision }}" aria-live="polite">
+<section id="generation-status" class="generation-status"{% if running %} hx-get="/applications/{{ draft.id }}/generation-status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %} data-current-revision="{{ draft.current_revision }}" data-latest-revision="{{ draft.sequence }}" aria-live="polite">
 {% for run in current_runs %}<div class="{{ 'error' if run.status == 'failed' else 'notice' if run.status in ['queued','running','interrupted'] else 'generation-result' }}">
 <strong>{{ 'Fitting proposal' if run.mode == 'fit' else 'Generation' }} · {{ run.status | capitalize }}</strong>
 {% if run.status == 'queued' %}<p>Waiting for the current generation to finish.</p>{% elif run.status == 'running' %}<p>Selecting relevant achievements and checking the document layout… Your edits remain safe.</p>{% else %}<p>{{ run.message or '' }}</p>{% endif %}

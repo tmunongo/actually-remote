@@ -78,7 +78,10 @@ employer and role, the first page, and board coverage.
 3. Click **Generate application** on a job, or create an application from a pasted
    description. The full stored description is used, rather than the public excerpt.
 4. Edit the Markdown beside the PDF preview. Edits autosave with revision history;
-   a normal Save button also works without JavaScript.
+   a normal Save button also works without JavaScript. Use **Version history** at
+   the top of the editor and **View version** to open an earlier résumé and cover
+   letter together. You can download that version or choose **Use this version**
+   to make a restored copy current.
 5. Review the measured page count and source achievements, then download either
    PDF or both in a ZIP. Open the employer’s application page and mark the job
    applied when you have actually applied.

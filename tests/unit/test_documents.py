@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 from pypdf.generic import DictionaryObject
-from selectolax.lexbor import LexborHTMLParser
+from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile
 from remotefit.career.store import Conflict
@@ -103,6 +103,65 @@ def test_revisions_preserve_edits_and_snapshots_and_reject_stale_save(local):
     assert store.revision(owner, draft)["cover_md"] == "My letter."
     with pytest.raises(LookupError):
         store.get(owner + 100, draft)
+
+
+def test_editor_exposes_all_versions_and_opens_both_historical_documents(local):
+    def node(tree: LexborHTMLParser | LexborNode, selector: str):
+        result = tree.css_first(selector)
+        assert result is not None, selector
+        return result
+
+    app, owner, draft = local
+    store = app.state.documents
+    store.save(owner, draft, 1, "# Generated résumé", "Generated letter", "A4", kind="generate")
+    store.save(owner, draft, 2, "# Edited résumé", "Edited letter", "Letter")
+    store.save(
+        owner, draft, 3, "# Fitted résumé", "Fitted letter", "A4", kind="fit", candidate=True
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        page = client.get(f"/applications/{draft}")
+        assert page.status_code == 200
+        tree = LexborHTMLParser(page.text)
+        chooser = tree.css_first(
+            f'form[action="/applications/{draft}"][method="get"] select[name="revision"]'
+        )
+        assert chooser is not None, "Version history must be visible beside the documents"
+        assert node(chooser, "option[selected]").attributes["value"] == "3"
+        assert [o.attributes["value"] for o in chooser.css("option")] == ["4", "3", "2", "1"]
+        assert "Current" in node(chooser, 'option[value="3"]').text()
+        assert "Generated" in node(chooser, 'option[value="2"]').text()
+        assert "Fit to one page" in node(chooser, 'option[value="4"]').text()
+
+        for number, resume, cover in (
+            (2, "# Generated résumé", "Generated letter"),
+            (4, "# Fitted résumé", "Fitted letter"),
+        ):
+            historical = client.get(f"/applications/{draft}", params={"revision": number})
+            assert historical.status_code == 200
+            document = LexborHTMLParser(historical.text)
+            assert node(document, 'select[name="revision"] option[selected]').attributes[
+                "value"
+            ] == str(number)
+            assert node(document, "#resume-markdown[readonly]").text() == resume
+            assert node(document, "#cover-markdown[readonly]").text() == cover
+            for export in document.css("[data-export]"):
+                assert f"revision={number}" in (export.attributes["href"] or "")
+            assert f"revision={number}&preview=1" in (
+                node(document, "#document-preview").attributes["src"] or ""
+            )
+            assert document.css_first(f'form[action="/applications/{draft}/restore/{number}"]')
+
+        assert store.get(owner, draft)["current_revision"] == 3
+        assert client.get(f"/applications/{draft}?revision=999").status_code == 404
+
+        store.save(owner, draft, 3, "# Latest résumé", "Latest letter", "A4")
+        refreshed = client.get(f"/applications/{draft}/history?revision=5")
+        assert refreshed.status_code == 200
+        history = LexborHTMLParser(refreshed.text)
+        assert node(history, "#version-history").attributes["data-latest-revision"] == "5"
+        assert node(history, "option[selected]").attributes["value"] == "5"
+        assert len(history.css("option")) == 5
+        assert client.get(f"/applications/{draft}/history?revision=999").status_code == 404
 
 
 @pytest.mark.parametrize("status", ["queued", "running", "ready", "failed", "interrupted"])

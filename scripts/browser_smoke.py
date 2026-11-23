@@ -354,13 +354,23 @@ def main():
                 )
                 expect(page.locator("#generation-status")).to_contain_text("Ready")
                 assert_document_tab_spacing(page)
+                expect(page.get_by_label("Version history")).to_be_visible()
                 editor = page.locator("#resume-markdown")
                 old_revision = page.locator('#document-editor input[name="revision"]').input_value()
+                application_url = page.url
+                page.get_by_role("button", name="View version", exact=True).click()
+                expect(page).to_have_url(application_url + f"?revision={old_revision}")
                 editor.fill(editor.input_value() + "\n\nThis sentence is my own.")
                 expect(page.locator('#document-editor input[name="revision"]')).not_to_have_value(
                     old_revision, timeout=30000
                 )
                 expect(page.locator("#save-status")).to_contain_text("Saved")
+                edited_revision = page.locator(
+                    '#document-editor input[name="revision"]'
+                ).input_value()
+                expect(page.get_by_label("Version history")).to_have_value(edited_revision)
+                expect(page.locator("#document-version option:checked")).to_contain_text("Current")
+                expect(page).to_have_url(application_url)
                 with page.expect_download() as download:
                     page.locator('[data-export="resume"]').click()
                 pdf_path = download.value.path()
@@ -371,10 +381,27 @@ def main():
                     page.evaluate("scrollTo(0,0)")
                     page.screenshot(path=str(args.screenshots / "editor-desktop.png"))
                 current_url = page.url
+                page.get_by_label("Version history").select_option(old_revision)
+                page.get_by_role("button", name="View version", exact=True).click()
+                expect(page).to_have_url(current_url + f"?revision={old_revision}")
+                expect(page.locator("#resume-markdown")).not_to_contain_text(
+                    "This sentence is my own"
+                )
+                expect(page.locator("#resume-markdown")).to_have_attribute("readonly", "")
+                expect(page.locator("#cover-markdown")).to_have_attribute("readonly", "")
+                expect(page.locator('[data-export="both"]')).to_have_attribute(
+                    "href", re.compile(f"revision={old_revision}")
+                )
+                page.get_by_role("link", name="Return to current version", exact=True).click()
+                expect(page.locator("#resume-markdown")).to_contain_text("This sentence is my own")
                 page.get_by_role("button", name="Fit to one page", exact=True).click()
                 expect(page.get_by_role("link", name="Review candidate").first).to_be_visible(
                     timeout=30000
                 )
+                expect(page.locator("#document-version option").first).to_contain_text(
+                    "Fit to one page"
+                )
+                expect(page.get_by_label("Version history")).to_have_value(edited_revision)
                 expect(page.locator("#resume-markdown")).to_contain_text("This sentence is my own")
                 page.get_by_role("link", name="Review candidate").first.click()
                 expect(page.get_by_text("Review proposed changes", exact=True)).to_be_visible()
@@ -426,6 +453,13 @@ def main():
                 )
                 nojs.get_by_role("button", name="Save documents", exact=True).click()
                 expect(nojs.locator("#cover-markdown")).to_contain_text("edited without JavaScript")
+                nojs.get_by_label("Version history").select_option(old_revision)
+                nojs.get_by_role("button", name="View version", exact=True).click()
+                expect(nojs).to_have_url(current_url + f"?revision={old_revision}")
+                expect(nojs.locator("#cover-markdown")).not_to_contain_text(
+                    "edited without JavaScript"
+                )
+                expect(nojs.locator("#cover-markdown")).to_have_attribute("readonly", "")
                 nojs.goto(base + "/jobs/1")
                 nojs.locator("#job-note").fill("Private local note.")
                 nojs.get_by_role("button", name="Save note", exact=True).click()
@@ -460,6 +494,7 @@ def main():
                         "encrypted_settings_form": True,
                         "job_generation": True,
                         "autosave_and_pdf_content": True,
+                        "visible_version_history_and_native_navigation": True,
                         "fitting_review": True,
                         "zip_download": True,
                         "explicit_application_progress": True,

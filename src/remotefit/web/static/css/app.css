@@ -107,6 +107,11 @@
   .application-workspace { max-width: 1600px; margin: 2rem auto 4rem; padding-inline: 1.5rem; }
   .application-heading, .page-heading, .document-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
   .document-tabs { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .version-history { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: 1rem; margin-bottom: 1.5rem; border: 1px solid var(--rule); background: var(--surface); }
+  .version-history-field { flex: 1 1 22rem; min-width: 0; max-width: 42rem; }
+  .version-history label { margin-top: 0; }
+  .version-history select { margin: 0; }
+  .version-history p { flex-basis: 100%; margin: 0; }
   .application-heading h1 { font-size: 1.8rem; margin-bottom: 0; }
   .application-heading .eyebrow { margin-top: 1rem; margin-bottom: .25rem; }
   .document-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }

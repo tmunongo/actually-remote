@@ -1,0 +1,8 @@
+{#def draft, history, selected #}
+<form id="version-history" class="version-history" action="/applications/{{ draft.id }}" method="get" data-latest-revision="{{ history[0].number }}">
+<div class="version-history-field"><label for="document-version">Version history <span class="help">({{ history | length }} saved)</span></label>
+<select id="document-version" name="revision" aria-describedby="version-history-help">
+{% for version in history %}<option value="{{ version.number }}"{% if version.number == selected %} selected{% endif %}>Revision {{ version.number }}{{ ' · Current' if version.number == draft.current_revision else '' }} · {{ {'initial': 'Base résumé', 'generate': 'Generated', 'fit': 'Fit to one page', 'edit': 'Edited', 'restore': 'Restored'}.get(version.kind, version.kind | capitalize) }} · {{ version.created_at[:16] | replace('T', ' ') }} UTC</option>{% endfor %}
+</select></div><button class="secondary">View version</button>
+<p id="version-history-help" class="help">Each saved version includes both your résumé and cover letter.</p>
+</form>

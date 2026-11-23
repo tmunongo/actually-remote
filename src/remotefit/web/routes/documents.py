@@ -154,6 +154,18 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
     )
 
 
+@router.get("/applications/{draft_id}/history")
+def document_history(request: Request, draft_id: int, revision: int | None = None):
+    draft = draft_for(request, draft_id)
+    history = request.app.state.documents.history(owner(request), draft_id)
+    selected = draft["current_revision"] if revision is None else revision
+    if not any(version["number"] == selected for version in history):
+        raise HTTPException(404, "Revision not found")
+    return request.app.state.renderer.response(
+        request, "DocumentHistory", draft=draft, history=history, selected=selected
+    )
+
+
 @router.post("/applications/{draft_id}/save")
 async def save_document(request: Request, draft_id: int):
     draft_for(request, draft_id)
