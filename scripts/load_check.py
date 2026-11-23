@@ -79,6 +79,7 @@ def main():
             DATABASE_URL=f"sqlite:///{directory}/load.db",
             BASE_URL=f"https://localhost:{port}",
             REMOTEFIT_ENV="prod",
+            AUTO_INGEST="false",
             SECRET_KEY="synthetic-load-check-secret-with-more-than-32-characters",
             MAILER_BACKEND="smtp",
             SMTP_HOST="smtp.example.invalid",

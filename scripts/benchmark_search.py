@@ -106,7 +106,7 @@ def main() -> None:
                 "matches": result["total"],
             }
         request_results = {}
-        app = create_app(Settings(BASE_URL="https://testserver"))
+        app = create_app(Settings(BASE_URL="https://testserver", AUTO_INGEST=False))
         with TestClient(app, base_url="https://testserver") as client:
             for viewer in ("anonymous", "signed_in"):
                 if viewer == "signed_in":

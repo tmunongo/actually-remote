@@ -1,0 +1,13 @@
+{#def refresh #}
+<p id="catalog-refresh" class="help" role="status" aria-live="polite"
+   hx-get="/catalog/status" hx-trigger="every 15s" hx-swap="outerHTML">
+  {% if refresh.state == 'running' %}
+    Checking employer boards for new jobs… You can keep browsing.
+  {% elif refresh.state == 'empty' %}
+    {% if refresh.automatic %}The first job refresh will start automatically.{% else %}No jobs have been fetched yet.{% endif %}
+  {% else %}
+    Last fetch: <time datetime="{{ refresh.checked_at }}">{{ refresh.checked_at[:16] | replace('T', ' ') }} UTC</time>.
+    {{ refresh.boards }} boards checked.{% if refresh.errors %} {{ refresh.errors }} unavailable; saved listings retained.{% endif %}
+  {% endif %}
+  {% if refresh.automatic %}Refreshes every {{ refresh.interval }} hours while the app is running.{% else %}Automatic refresh is off.{% endif %}
+</p>

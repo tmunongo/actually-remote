@@ -46,6 +46,8 @@ def main():
             "-e",
             "DATABASE_URL=sqlite:////data/actually-remote.db",
             "-e",
+            "AUTO_INGEST=false",
+            "-e",
             f"BASE_URL={base}",
             "actually-remote:local",
         )

@@ -24,15 +24,40 @@ loopback. Configuration defaults work without a `.env`; `.env.example` lists the
 optional local settings. SQLite and personal files live in the ignored `data/`
 directory. Existing catalogues and saved work are retained.
 
-To populate or refresh the catalogue:
+The app fetches employer boards automatically on first launch, then every eight
+hours while it is running. A stale catalogue refreshes on startup; restarting a
+fresh catalogue preserves its schedule. The search page shows the last fetch,
+progress and unavailable boards. Reload the search results to see newly fetched
+jobs. Failed or partial fetches retry after 15 minutes; existing listings remain
+available. Jobs disappear only after two complete successful fetches omit them.
+
+To refresh the catalogue immediately:
 
 ```sh
 uv run remotefit ingest
 ```
 
+Set `INGEST_INTERVAL_HOURS` (6–12, default 8) to change the interval. Set
+`AUTO_INGEST=false` to disable the app's timer, for example for offline use.
+For a timer independent of the web process, run `uv run remotefit worker`.
+Both timers share a database lock so only one schedule runs. Manual fetches and
+imports also share a writer lock. A stopped computer or app cannot fetch jobs;
+the next launch catches up when due. Docker Compose starts the same timer in
+the web container automatically.
+
 Greenhouse, Lever and Ashby boards are read through their public APIs. You can
 also import a supported ATS board through the app or paste any job description
 when creating an application. No employer application is submitted automatically.
+
+To audit the catalogue for a specific country and time zone without changing
+your profile:
+
+```sh
+uv run python scripts/audit_catalog.py --country ZW --utc-offset 2 --tolerance 4
+```
+
+This reports remote jobs by eligibility label, confirmed/likely matches by
+employer and role, the first page, and board coverage.
 
 ## Prepare an application
 

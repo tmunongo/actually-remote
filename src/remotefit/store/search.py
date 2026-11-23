@@ -158,6 +158,7 @@ class SQLiteSearchIndex:
                 columns["label"].label("eligibility_label"),
                 columns["probability"].label("eligibility_probability"),
                 order_value.label("order_value"),
+                columns["newest"].label("order_date"),
             )
             .select_from(source)
             .where(*filters)
@@ -168,11 +169,16 @@ class SQLiteSearchIndex:
                 if query.sort in {"relevance", "eligibility"}
                 else order_value < after["value"]
             )
-            statement = statement.where(
-                or_(comparison, and_(order_value == after["value"], jobs.c.id < after["id"]))
-            )
+            tie = jobs.c.id < after["id"]
+            if query.sort == "eligibility":
+                tie = or_(
+                    columns["newest"] < after["date"],
+                    and_(columns["newest"] == after["date"], tie),
+                )
+            statement = statement.where(or_(comparison, and_(order_value == after["value"], tie)))
         statement = statement.order_by(
             order_value.asc() if query.sort in {"relevance", "eligibility"} else order_value.desc(),
+            *([columns["newest"].desc()] if query.sort == "eligibility" else []),
             jobs.c.id.desc(),
         ).limit(PAGE_SIZE + 1)
         with self.engine.connect() as conn:

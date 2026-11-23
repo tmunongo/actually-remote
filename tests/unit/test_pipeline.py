@@ -12,7 +12,16 @@ from remotefit.ingest.pipeline import Fetcher, ingest
 from remotefit.ingest.reprocess import reparse
 from remotefit.store.database import build_engine
 from remotefit.store.migrate import migrate
-from remotefit.store.models import board_raw, companies, company_ats, fetch_runs, job_raw, jobs
+from remotefit.store.models import (
+    assessments,
+    board_raw,
+    companies,
+    company_ats,
+    fetch_runs,
+    job_raw,
+    jobs,
+    signals,
+)
 
 URL = "https://api.lever.co/v0/postings/test?mode=json"
 PAYLOAD = json.loads((Path(__file__).parents[1] / "adapters/fixtures/lever.json").read_text())
@@ -141,6 +150,47 @@ def test_conditional_request_and_304_verification(catalog):
     assert len(rows(catalog)) == 3
 
 
+@pytest.mark.parametrize("status", [200, 304])
+@respx.mock
+def test_unchanged_ingestion_upgrades_extractor_version_even_without_signals(catalog, status):
+    from remotefit.services.eligibility_config import load_policy
+    from remotefit.store.assessments import latest
+
+    payload = [
+        *PAYLOAD,
+        {
+            "id": "no-evidence",
+            "text": "Engineer",
+            "hostedUrl": "https://example.org/jobs/no-evidence",
+            "description": "Build software.",
+        },
+    ]
+    route = respx.get(URL).respond(200, json=payload, headers={"ETag": '"unchanged"'})
+    assert run(catalog)["new"] == 4
+    hashes = [row["content_hash"] for row in rows(catalog)]
+    # Reproduce a catalogue assessed by the previous extractor, including a job
+    # with no signals whose version can only be detected on the assessment.
+    with catalog.begin() as conn:
+        conn.execute(update(signals).values(extractor_version="1"))
+        conn.execute(update(assessments).values(model_version=load_policy().version))
+    if status == 200:
+        route.respond(200, json=payload)
+    else:
+        route.respond(304)
+    result = run(catalog)
+    assert result["new"] == result["updated"] == 0
+    assert result["assessment"]["changed"] == 4
+    assert [row["content_hash"] for row in rows(catalog)] == hashes
+    with catalog.connect() as conn:
+        for row in rows(catalog):
+            current = latest(conn, row["id"])
+            assert current is not None
+            assert current.model_version == f"{load_policy().version}:extractor-2"
+            assert all(signal.extractor_version == "2" for signal in current.signals)
+        assert conn.execute(select(signals.c.id).where(signals.c.extractor_version == "1")).first()
+    assert run(catalog)["assessment"]["changed"] == 0
+
+
 @respx.mock
 def test_redirect_and_oversized_response_rejected(catalog, monkeypatch):
     route = respx.get(URL).respond(302, headers={"Location": "http://127.0.0.1"})
@@ -253,3 +303,38 @@ def test_reparse_does_not_depend_on_network_cooldown(catalog):
     assert reparse(catalog, "lever") == 3
     assert route.call_count == calls
     assert rows(catalog) == before
+
+
+@respx.mock
+def test_zimbabwe_remote_search_includes_greenhouse_location_variants(catalog):
+    from remotefit.domain.audience import Audience
+    from remotefit.domain.search import SearchParams
+    from remotefit.services.eligibility_config import load_policy
+    from remotefit.store.search import SQLiteSearchIndex
+
+    with catalog.begin() as conn:
+        conn.execute(update(company_ats).values(ats="greenhouse"))
+    locations = ["Remote - Worldwide", "Home based - Africa", "Remote - United States"]
+    payload = {
+        "jobs": [
+            {
+                "id": n,
+                "title": "Software Engineer",
+                "absolute_url": f"https://example.org/jobs/{n}",
+                "location": {"name": location},
+                "content": "Build software.",
+            }
+            for n, location in enumerate(locations, 1)
+        ],
+        "meta": {"total": len(locations)},
+    }
+    respx.get("https://boards-api.greenhouse.io/v1/boards/test/jobs?content=true").respond(
+        200, json=payload
+    )
+    assert run(catalog)["new"] == 3
+    result = SQLiteSearchIndex(catalog, load_policy()).search(
+        SearchParams(label=["confirmed"], sort="eligibility"),
+        user_id=None,
+        audience=Audience(resident_country="ZW", utc_offset=2, max_tz_difference_hours=4),
+    )
+    assert {row["location_raw"] for row in result["rows"]} == set(locations[:2])

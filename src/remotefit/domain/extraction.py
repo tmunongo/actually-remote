@@ -6,6 +6,8 @@ from typing import Any
 from remotefit.domain.eligibility import Assessment, EligibilityScope, Policy, Signal, combine
 from remotefit.domain.gazetteer import Gazetteer
 
+EXTRACTOR_VERSION = "2"
+
 WORLD = (
     "\\bworldwide\\b|anywhere in the world|work from anyw"
     "here|work (?:from )?anywhere|globally remote|any c"
@@ -40,7 +42,7 @@ def extract(
                 snippet=snippet,
                 source_url=url,
                 extractor=f"rules.{field}",
-                extractor_version="1",
+                extractor_version=EXTRACTOR_VERSION,
             )
         )
 
@@ -252,6 +254,10 @@ def extract(
         region_union = set().union(*(r for _, r in constraints))
         base = set(gazetteer.expand(regions, countries))
         narrowed = allowed_union if not base or base & allowed_union else set()
+        if base and region_union and not any(c for c, _ in constraints) and base <= narrowed:
+            # A broad team/market region cannot widen a specific posting location.
+            # Explicit country alternatives still follow the existing override rule.
+            narrowed = base
         if ambiguous_only:
             narrowed = set()
         if not narrowed:
@@ -291,5 +297,5 @@ def extract(
         scope=scope,
         p_intl=combine(signals, policy, company_prior),
         signals=signals,
-        model_version=policy.version,
+        model_version=f"{policy.version}:extractor-{EXTRACTOR_VERSION}",
     )

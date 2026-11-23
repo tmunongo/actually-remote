@@ -114,7 +114,9 @@ def main():
             port = probe.getsockname()[1]
         base = f"http://localhost:{port}"
         database = f"sqlite:///{temporary}/browser.db"
-        os.environ.update(DATABASE_URL=database, BASE_URL=base, REMOTEFIT_ENV="dev")
+        os.environ.update(
+            DATABASE_URL=database, BASE_URL=base, REMOTEFIT_ENV="dev", AUTO_INGEST="false"
+        )
         migrate()
         engine = build_engine(database)
         with engine.begin() as conn:

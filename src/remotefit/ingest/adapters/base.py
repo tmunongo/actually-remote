@@ -78,3 +78,18 @@ def normalized(
 def workplace(value: str | None) -> str:
     value = (value or "").lower().replace("-", "")
     return {"remote": "remote", "hybrid": "hybrid", "onsite": "onsite"}.get(value, "unknown")
+
+
+def location_workplace(location: str | None) -> str:
+    """Explicit work arrangements in a location, without inferring hiring geography."""
+    value = location or ""
+    # Mixed remote/office options must not be advertised as fully remote.
+    if re.search(r"\bhybrid\b", value, re.I):
+        return "hybrid"
+    if re.search(r"\b(?:on[ -]?site|in[ -]?office)\b", value, re.I):
+        return "onsite"
+    if re.search(r"\b(?:non[-\s]*|not\s+|no\s+)remote\b", value, re.I):
+        return "unknown"
+    if re.search(r"\b(?:remote|home[ -]based|work from home)\b", value, re.I):
+        return "remote"
+    return "unknown"

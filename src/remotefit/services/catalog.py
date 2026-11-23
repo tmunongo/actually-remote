@@ -87,6 +87,7 @@ class BrowseView(BaseModel):
     query_string: str
     searches: list[dict[str, Any]] = Field(default_factory=list)
     search_fields: list[tuple[str, str]]
+    refresh: dict[str, Any] = Field(default_factory=dict)
 
 
 def external_url(value: str | None) -> str:
@@ -224,6 +225,10 @@ class CatalogService:
                 datetime.fromisoformat(data["value"])
             elif not isinstance(data["value"], (int, float)) or not math.isfinite(data["value"]):
                 raise ValueError("Invalid cursor value")
+            if query.sort == "eligibility" and (
+                not isinstance(data["date"], str) or not 1 <= len(data["date"]) <= 128
+            ):
+                raise ValueError("Invalid cursor date")
             return data
         except BadSignature, KeyError, TypeError, ValueError:
             raise ValueError("This page link is invalid. Start from the first page.") from None
@@ -420,6 +425,7 @@ class CatalogService:
                 {
                     "query": self._fingerprint(query, user_id, audience),
                     "value": last["order_value"],
+                    "date": last["order_date"],
                     "id": last["id"],
                 }
             )

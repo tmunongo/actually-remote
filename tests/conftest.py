@@ -11,3 +11,5 @@ def isolated_environment(monkeypatch):
     for field in Settings.model_fields.values():
         if isinstance(field.alias, str):
             monkeypatch.delenv(field.alias, raising=False)
+    # Web fixtures stay offline; refresh lifecycle tests explicitly enable it.
+    monkeypatch.setenv("AUTO_INGEST", "false")

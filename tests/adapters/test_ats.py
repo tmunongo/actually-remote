@@ -70,3 +70,37 @@ def test_structured_salary_and_complete_lever_description():
     assert result.salary_min == 80000 and result.salary_max == 100000
     assert result.salary_currency == "USD" and result.salary_period == "per-year"
     assert "Special evidence sentence" in result.description_text
+
+
+@pytest.mark.parametrize(
+    "location,expected",
+    [
+        ("Remote - EMEA", "remote"),
+        ("Non-Remote", "unknown"),
+        ("London (non remote)", "unknown"),
+        ("Not remote", "unknown"),
+        ("No remote work", "unknown"),
+        ("United States (Remote)", "remote"),
+        ("Home based - Worldwide", "remote"),
+        ("Remote, Canada OR Remote, UK", "remote"),
+        ("Remote / Hybrid - London", "hybrid"),
+        ("On-site - London", "onsite"),
+        ("London", "unknown"),
+        ("Worldwide", "unknown"),
+    ],
+)
+def test_greenhouse_explicit_workplace_preserves_location(location, expected):
+    from remotefit.domain.jobs import RawJob
+
+    raw = RawJob(
+        board=Board(id=1, company_id=1, ats="greenhouse", token="example"),
+        payload={
+            "id": 1,
+            "title": "Engineer",
+            "absolute_url": "https://example.org/jobs/1",
+            "location": {"name": location},
+        },
+    )
+    job = ADAPTERS["greenhouse"].normalize(raw)
+    assert job.workplace_type == expected
+    assert job.location_raw == location

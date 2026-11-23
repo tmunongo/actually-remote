@@ -38,6 +38,32 @@ def test_country_aliases(text, countries):
     assert load_gazetteer().countries_in(text, location=True) == countries
 
 
+@pytest.mark.parametrize("location", ["Remote, AMER", "Remote, Americas"])
+def test_amer_location_overrides_worldwide_company_boilerplate(location):
+    policy = load_policy()
+    assessment = extract(
+        {"location_raw": location, "description_text": "Work from anywhere in the world."},
+        load_gazetteer(),
+        policy,
+    )
+    assert verdict(assessment, viewer(), policy).label == "restricted"
+    assert verdict(assessment, viewer(country="US"), policy).label == "confirmed"
+
+
+def test_broad_regional_description_does_not_widen_explicit_country_location():
+    policy = load_policy()
+    assessment = extract(
+        {
+            "location_raw": "Remote - United Kingdom",
+            "description_text": "We are hiring our first leader in EMEA.",
+        },
+        load_gazetteer(),
+        policy,
+    )
+    assert verdict(assessment, viewer(), policy).label == "restricted"
+    assert verdict(assessment, viewer(country="GB"), policy).label == "confirmed"
+
+
 @given(st.sampled_from(list(load_gazetteer().regions)), st.sampled_from(["ZW", "US", "GB", "IN"]))
 def test_region_expansion_is_union_and_idempotent(region, country):
     gazetteer = load_gazetteer()

@@ -103,6 +103,11 @@ def detail(request: Request, job_id: int):
     )
 
 
+@router.get("/catalog/status")
+def catalog_status(request: Request):
+    return request.app.state.renderer.response(request, "RefreshStatus")
+
+
 @router.post("/jobs/{job_id}/state")
 async def set_state(request: Request, job_id: int, user: CurrentUser):
     form = await request.form()

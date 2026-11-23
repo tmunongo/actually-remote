@@ -1,7 +1,8 @@
 """App factory with security enabled before any account or profile route."""
 
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
@@ -15,6 +16,7 @@ from remotefit.career.store import CareerStore
 from remotefit.documents.generation import Generation
 from remotefit.documents.store import DocumentStore
 from remotefit.ops.logging import configure
+from remotefit.ops.refresh import CatalogRefresh
 from remotefit.services.catalog import CatalogService
 from remotefit.services.eligibility_config import load_policy
 from remotefit.services.health import HealthService
@@ -44,11 +46,27 @@ class NoAccessLog(logging.Filter):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.documents.recover_runs()
+    refresh = (
+        asyncio.create_task(CatalogRefresh(app.state.engine, app.state.settings).run())
+        if app.state.settings.auto_ingest
+        else None
+    )
     try:
         yield
     finally:
-        await app.state.generation.close()
-        app.state.engine.dispose()
+        if refresh is not None:
+            refresh.cancel()
+            try:
+                with suppress(asyncio.CancelledError):
+                    await refresh
+            except Exception as exc:
+                logging.getLogger("remotefit.refresh").error(
+                    "catalog_refresh_task_failed", extra={"error_type": type(exc).__name__}
+                )
+        try:
+            await app.state.generation.close()
+        finally:
+            app.state.engine.dispose()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

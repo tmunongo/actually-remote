@@ -119,6 +119,29 @@ def finish_run(engine: Engine, run_id: int, stats: dict, error: str | None = Non
         )
 
 
+def latest_refresh(engine: Engine) -> dict:
+    with engine.connect() as conn:
+        run = (
+            conn.execute(
+                select(fetch_runs)
+                .where(fetch_runs.c.source == "all")
+                .order_by(fetch_runs.c.id.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+    if run is None:
+        return {"state": "empty", "checked_at": "", "boards": 0, "errors": 0}
+    stats = json.loads(run["stats_json"] or "{}")
+    return {
+        "state": run["status"],
+        "checked_at": run["finished_at"] or run["started_at"] or "",
+        "boards": stats.get("boards", 0),
+        "errors": len(stats.get("errors", [])),
+    }
+
+
 def apply_snapshot(
     engine: Engine,
     board: Board,

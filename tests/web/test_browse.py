@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import pytest
@@ -295,7 +296,7 @@ def test_fts_tracks_job_change_company_rename_ownership_delete_and_rebuild(site)
     assert 1 not in search("UniqueRustRole")
 
 
-@pytest.mark.parametrize("sort", ["newest", "relevance", "salary"])
+@pytest.mark.parametrize("sort", ["newest", "relevance", "salary", "eligibility"])
 def test_keyset_pages_are_complete_without_duplicates_and_bound_to_query(site, sort):
     app, client = site
     now = datetime.now(UTC).isoformat()
@@ -320,14 +321,33 @@ def test_keyset_pages_are_complete_without_duplicates_and_bound_to_query(site, s
                 )
             )
     query = SearchParams(q="developer", sort=sort, currency="USD" if sort == "salary" else "")
-    result = app.state.catalog.browse(query, user_id=None)
+    cache = app.state.catalog.index
+    raw = cache.search(query, user_id=None)
+    assert raw["more"] and all("order_date" in row for row in raw["rows"])
+    # Browse must also be able to build a cursor from a warm cached page.
+    with patch.object(cache.index, "search", side_effect=AssertionError("Expected a cache hit")):
+        result = app.state.catalog.browse(query, user_id=None)
     seen = [job.id for job in result.rows]
     first_next = result.next_url
+    from starlette.datastructures import QueryParams
+
+    from remotefit.services.catalog import parse_search
+
+    next_query = parse_search(QueryParams(urlsplit(first_next).query))
+    old_cursor = app.state.catalog.signer.loads(next_query.cursor)
+    del old_cursor["date"]
+    legacy_query = next_query.model_copy(
+        update={"cursor": app.state.catalog.signer.dumps(old_cursor)}
+    )
+    if sort == "eligibility":
+        # The old eligibility ordering cannot be resumed without its date tie-break.
+        with patch.object(cache, "search", side_effect=AssertionError("Validate before searching")):
+            with pytest.raises(ValueError, match="page link"):
+                app.state.catalog.browse(legacy_query, user_id=None)
+    else:
+        # Other sorts still use the original value/id cursor and remain compatible.
+        assert app.state.catalog.browse(legacy_query, user_id=None).rows
     while result.next_url:
-        from starlette.datastructures import QueryParams
-
-        from remotefit.services.catalog import parse_search
-
         result = app.state.catalog.browse(
             parse_search(QueryParams(urlsplit(result.next_url).query)), user_id=None
         )
@@ -569,6 +589,72 @@ def test_personalized_pagination_cannot_reuse_another_audience_cursor(site):
     assert ids.isdisjoint({job.id for job in second.rows})
     with pytest.raises(ValueError, match="page link"):
         app.state.catalog.browse(next_query, user_id=None, audience=reference_audiences()[-1])
+
+
+def test_eligibility_ties_use_posting_recency_across_pages(site):
+    from starlette.datastructures import QueryParams
+
+    from remotefit.domain.audience import Audience
+    from remotefit.services.catalog import parse_search
+
+    app, _ = site
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            jobs.insert(),
+            [
+                dict(
+                    id=100 + n,
+                    company_id=1,
+                    source="lever",
+                    external_id=f"recency-{n}",
+                    url="https://example.org",
+                    title="RecencyExample Engineer",
+                    workplace_type="remote",
+                    posted_at=f"2026-11-{30 - n // 2:02d}T00:00:00+00:00",
+                    first_seen_at="2026-11-01T00:00:00+00:00",
+                    last_seen_at="2026-11-23T00:00:00+00:00",
+                    content_hash=str(n),
+                )
+                for n in range(1, 41)
+            ],
+        )
+    audience = Audience(resident_country="ZW", utc_offset=2)
+    query = SearchParams(q="RecencyExample", sort="eligibility")
+    page = app.state.catalog.browse(query, user_id=None, audience=audience)
+    ids = [job.id for job in page.rows]
+    while page.next_url:
+        query = parse_search(QueryParams(urlsplit(page.next_url).query))
+        page = app.state.catalog.browse(query, user_id=None, audience=audience)
+        ids.extend(job.id for job in page.rows)
+    expected = [100 + n for n in sorted(range(1, 41), key=lambda n: (n // 2, -n))]
+    assert ids == expected
+
+
+def test_catalog_refresh_status_shows_partial_fetches_and_updates(site):
+    from remotefit.store.models import fetch_runs
+
+    app, client = site
+    assert "No jobs have been fetched yet" in client.get("/catalog/status").text
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            fetch_runs.insert().values(
+                source="all",
+                status="failed",
+                started_at="2026-11-23T06:00:00+00:00",
+                finished_at="2026-11-23T06:01:00+00:00",
+                stats_json='{"boards": 56, "errors": [{"board_id": 2}]}',
+            )
+        )
+    page = client.get("/?workplace=remote").text
+    assert "56 boards checked" in page
+    assert "1 unavailable; saved listings retained" in page
+    assert 'hx-get="/catalog/status"' in page
+    with app.state.engine.begin() as conn:
+        conn.execute(fetch_runs.insert().values(source="all", status="running"))
+    status = client.get("/catalog/status")
+    assert status.status_code == 200
+    assert "Checking employer boards" in status.text
+    assert 'hx-trigger="every 15s"' in status.text
 
 
 def test_p5_policies_indexing_and_canonical_url(site):

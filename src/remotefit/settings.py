@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     backup_key: SecretStr | None = Field(default=None, alias="BACKUP_KEY")
     backup_directory: Path = Field(default=Path("data/backups"), alias="BACKUP_DIRECTORY")
     ingest_interval_hours: int = Field(default=8, ge=6, le=12, alias="INGEST_INTERVAL_HOURS")
+    auto_ingest: bool = Field(default=True, alias="AUTO_INGEST")
 
     @field_validator("trusted_proxy_ips")
     @classmethod

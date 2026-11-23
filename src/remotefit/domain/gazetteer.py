@@ -134,7 +134,7 @@ class Gazetteer:
             result.discard("EUROPE")
         if "EMEA" in result:
             result -= {"EUROPE", "AFRICA"}
-        if re.search(r"\bAmericas\b", text, re.I):
+        if re.search(r"\b(?:AMER|Americas)\b", text, re.I):
             result |= {"NORTH_AMERICA", "LATAM"}
         return result
 

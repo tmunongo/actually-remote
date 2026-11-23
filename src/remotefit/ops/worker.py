@@ -1,5 +1,6 @@
 """Timers with no queue framework. One ingest worker and one backup worker."""
 
+import asyncio
 import fcntl
 import logging
 import signal
@@ -17,6 +18,32 @@ from remotefit.settings import Settings
 def run(role: str, *, once: bool = False) -> None:
     configure()
     settings = Settings()
+    if role == "ingest":
+        from remotefit.ops.refresh import CatalogRefresh
+        from remotefit.store.database import build_engine
+        from remotefit.store.migrate import migrate
+
+        migrate()
+        engine = build_engine(settings.database_url)
+
+        async def scheduled_ingest():
+            task = asyncio.create_task(CatalogRefresh(engine, settings).run(once=once))
+            loop = asyncio.get_running_loop()
+            for signum in (signal.SIGTERM, signal.SIGINT):
+                loop.add_signal_handler(signum, task.cancel)
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            finally:
+                for signum in (signal.SIGTERM, signal.SIGINT):
+                    loop.remove_signal_handler(signum)
+
+        try:
+            asyncio.run(scheduled_ingest())
+        finally:
+            engine.dispose()
+        return
     if role == "backup":
         from remotefit.ops.backup import key_bytes
 

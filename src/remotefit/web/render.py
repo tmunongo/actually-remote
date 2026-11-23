@@ -10,6 +10,7 @@ from starlette.responses import HTMLResponse
 
 from remotefit.auth.security import csrf_value
 from remotefit.services.profiles import COUNTRIES
+from remotefit.store.catalog import latest_refresh
 from remotefit.web.deps import get_audience
 from remotefit.web.viewmodels import ViewerView
 
@@ -25,6 +26,16 @@ class Renderer:
         self.lock = Lock()
 
     def response(self, request: Request, component: str, *, status_code: int = 200, **values):
+        if "browse" in values or component == "RefreshStatus":
+            status = latest_refresh(request.app.state.engine)
+            status |= {
+                "automatic": request.app.state.settings.auto_ingest,
+                "interval": request.app.state.settings.ingest_interval_hours,
+            }
+            if "browse" in values:
+                values["browse"].refresh = status
+            else:
+                values["refresh"] = status
         search = values["browse"].query if "browse" in values else values.get("query")
         audience = get_audience(request)
         viewer = ViewerView(

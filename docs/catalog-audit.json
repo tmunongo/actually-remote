@@ -1,0 +1,230 @@
+{
+  "audience": {
+    "accepted_hiring_modes": [
+      "contractor",
+      "employee",
+      "eor"
+    ],
+    "authorized_countries": [],
+    "max_tz_difference_hours": 4.0,
+    "resident_country": "ZW",
+    "utc_offset": 2.0
+  },
+  "boards_by_status": {
+    "active": 56,
+    "unverified": 40
+  },
+  "companies": {
+    "Canonical": 207,
+    "Customer.io": 1,
+    "GitLab": 1,
+    "PostHog": 1,
+    "Stripe": 1,
+    "Supabase": 24,
+    "Wikimedia Foundation": 10
+  },
+  "confirmed_or_likely": 245,
+  "first_page": [
+    {
+      "company_name": "Canonical",
+      "eligibility_label": "confirmed",
+      "id": 4782,
+      "title": "Security Governance, Risk and Compliance (GRC) Manager",
+      "url": "https://job-boards.greenhouse.io/canonical/jobs/8352284"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4909,
+      "title": "Red Team Lead",
+      "url": "https://jobs.ashbyhq.com/supabase/4ee6b96f-cc38-4531-aadd-7ff0f8e87e25"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4621,
+      "title": "Software Engineer - Postgres Tooling",
+      "url": "https://jobs.ashbyhq.com/supabase/2184cfbd-927e-4d3c-b34a-f2301d3e8281"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4559,
+      "title": "Storage Platform Engineer",
+      "url": "https://jobs.ashbyhq.com/supabase/463d8cd7-3092-44eb-b80e-8d21008e569e"
+    },
+    {
+      "company_name": "Canonical",
+      "eligibility_label": "confirmed",
+      "id": 129,
+      "title": "Graduate Software Engineer, Open Source and Linux, Canonical Ubuntu",
+      "url": "https://job-boards.greenhouse.io/canonical/jobs/8379825"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4568,
+      "title": "Engineering Manager - Realtime",
+      "url": "https://jobs.ashbyhq.com/supabase/33caf92a-986f-4695-a84c-792720ff832d"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4557,
+      "title": "Engineering Manager - Pipelines",
+      "url": "https://jobs.ashbyhq.com/supabase/51da9786-43c9-446e-bb84-653b17b5d6ac"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4586,
+      "title": "Developer Relations Engineer",
+      "url": "https://jobs.ashbyhq.com/supabase/26f7817d-ca92-4094-a2b5-f22e07a218c4"
+    },
+    {
+      "company_name": "Customer.io",
+      "eligibility_label": "confirmed",
+      "id": 620,
+      "title": "Associate Account Executive, UK & Ireland",
+      "url": "https://job-boards.greenhouse.io/customerio/jobs/8353047"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4617,
+      "title": "Senior Contracts Manager",
+      "url": "https://jobs.ashbyhq.com/supabase/da036d07-6ca2-436b-8ebd-7105d1f8f5b2"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4561,
+      "title": "Senior Developer Relations, Twitter Brand Rep",
+      "url": "https://jobs.ashbyhq.com/supabase/985abb8d-cb2b-4f32-97d7-497e9f89e3ce"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4612,
+      "title": "Product Manager - Spark",
+      "url": "https://jobs.ashbyhq.com/supabase/85f4d148-4602-4139-802a-962705133892"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4611,
+      "title": "Product Manager -  Administration & Governance",
+      "url": "https://jobs.ashbyhq.com/supabase/c20228c2-45ff-4b77-ab77-906f39a06ca3"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4610,
+      "title": "Software Engineer - AI Tooling Infrastructure",
+      "url": "https://jobs.ashbyhq.com/supabase/fb0b563a-e541-43fd-8555-9eb6473aaa11"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4573,
+      "title": "Software Engineer - Storage",
+      "url": "https://jobs.ashbyhq.com/supabase/9f2ba0b2-6d3b-43ea-990f-5b4bf3930520"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4572,
+      "title": "Data API Engineer",
+      "url": "https://jobs.ashbyhq.com/supabase/950e8ffc-79a5-4626-b1dd-115fcbcddad0"
+    },
+    {
+      "company_name": "Canonical",
+      "eligibility_label": "confirmed",
+      "id": 153,
+      "title": "Legal Counsel \u2013 Commercial & Technology Transactions",
+      "url": "https://job-boards.greenhouse.io/canonical/jobs/8311130"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4606,
+      "title": "Software Engineer - Turso",
+      "url": "https://jobs.ashbyhq.com/supabase/7c5eb3fc-1087-4c1c-b3a2-a19fe01dd259"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4601,
+      "title": "Engineering Manager - Spark",
+      "url": "https://jobs.ashbyhq.com/supabase/c6d89ec0-76ee-4de7-92d0-2e0262e9e025"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4593,
+      "title": "SDK Engineer - Python",
+      "url": "https://jobs.ashbyhq.com/supabase/b65287c7-2071-4bc6-8717-58c090e2a372"
+    },
+    {
+      "company_name": "Canonical",
+      "eligibility_label": "confirmed",
+      "id": 308,
+      "title": "Storytelling and narrative lead",
+      "url": "https://job-boards.greenhouse.io/canonical/jobs/8288908"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4584,
+      "title": "Cloud Platform Engineer",
+      "url": "https://jobs.ashbyhq.com/supabase/5d09daeb-2d7e-42de-9151-81a1341195c4"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4566,
+      "title": "Postgres Deployment Engineer",
+      "url": "https://jobs.ashbyhq.com/supabase/48950725-e0d9-4025-92d9-f75e1b60ce45"
+    },
+    {
+      "company_name": "Supabase",
+      "eligibility_label": "confirmed",
+      "id": 4597,
+      "title": "Head of AI Native Operations",
+      "url": "https://jobs.ashbyhq.com/supabase/9c04bc60-78a1-4529-950d-4704ab475764"
+    },
+    {
+      "company_name": "Canonical",
+      "eligibility_label": "confirmed",
+      "id": 113,
+      "title": "General Counsel (remote)",
+      "url": "https://job-boards.greenhouse.io/canonical/jobs/8249298"
+    }
+  ],
+  "generated_at": "2026-11-23T06:03:00.989682+00:00",
+  "last_refresh": {
+    "boards": 56,
+    "checked_at": "2026-11-23T05:37:22.954480+00:00",
+    "errors": 40,
+    "state": "failed"
+  },
+  "remote_jobs_by_label": {
+    "confirmed": 234,
+    "likely": 11,
+    "restricted": 1452,
+    "unclear": 36,
+    "unlikely": 3
+  },
+  "roles": {
+    "data": 18,
+    "design": 9,
+    "engineering": 140,
+    "marketing": 6,
+    "operations": 4,
+    "other": 31,
+    "people": 1,
+    "product": 10,
+    "sales": 22,
+    "support": 4
+  }
+}
