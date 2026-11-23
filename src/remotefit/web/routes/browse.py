@@ -48,8 +48,8 @@ def browse(request: Request):
             query = request.app.state.catalog.initial(
                 user_id, request.query_params.get("country", "")
             )
-            return RedirectResponse(query.url(), status_code=303)
-        query = query_from(request)
+        else:
+            query = query_from(request)
         if (
             fragment(request)
             and request.headers.get("HX-Target") == "detail-panel"

@@ -100,9 +100,128 @@ def assert_document_tab_spacing(page):
     ), "Résumé and Cover letter buttons must have a visible gap"
 
 
+def expect_stored_filters(page, expected):
+    page.wait_for_function(
+        """expected => {
+            const stored = localStorage.getItem('actually-remote:filters:v1');
+            if (!stored) return false;
+            const query = new URLSearchParams(JSON.parse(stored));
+            return Object.entries(expected).every(([name, values]) =>
+                JSON.stringify(query.getAll(name)) === JSON.stringify(values));
+        }""",
+        arg=expected,
+    )
+
+
+def assert_browse_filters(page, base, browser):
+    page.goto(base + "/?q=canonical&role=engineering&workplace=remote&days=90&sort=eligibility")
+    page.get_by_role("link", name=re.compile("Search: canonical")).click()
+    expect(page.get_by_role("link", name=re.compile("Search: canonical"))).to_have_count(0)
+    expect(page.locator("#search")).to_have_value("")
+    page.get_by_role("link", name=re.compile("Role: engineering")).click()
+    expect(page.get_by_role("link", name=re.compile("Role: engineering"))).to_have_count(0)
+    page.get_by_role("link", name=re.compile("Posted within: 90")).click()
+    expect(page.locator("#days-filter")).to_have_value("0")
+    expect_stored_filters(page, {"q": [], "role": [], "days": []})
+
+    # A bare Jobs entry restores the last applied filters, without page/selection state.
+    filtered = "/?q=canonical&role=engineering&role=data&workplace=remote&days=90&sort=eligibility"
+    page.goto(base + filtered)
+    page.get_by_role("link", name="Career", exact=True).click()
+    page.get_by_role("link", name="Jobs", exact=True).click()
+    expect(page.locator("#search")).to_have_value("canonical")
+    expect(page.locator("#days-filter")).to_have_value("90")
+    expect(page.get_by_role("link", name=re.compile("Role: engineering"))).to_have_count(1)
+    expect(page.get_by_role("link", name=re.compile("Role: data"))).to_have_count(1)
+    page.reload()
+    expect(page.locator("#search")).to_have_value("canonical")
+    another_tab = page.context.new_page()
+    another_tab.goto(base)
+    expect(another_tab.locator("#search")).to_have_value("canonical")
+    expect(another_tab.locator("#days-filter")).to_have_value("90")
+    another_tab.close()
+    page.goto(base + "/?country=ZW")
+    expect(page).to_have_url(re.compile("country=ZW"))
+    expect(page.locator("#search")).to_have_value("canonical")
+    page.goto(base + "/?country=")
+    expect(page.locator("#search")).to_have_value("canonical")
+    expect_stored_filters(page, {"country": []})
+
+    # An explicit URL wins; pagination and selected jobs are never remembered.
+    page.goto(base + "/?q=Python&workplace=any&sort=newest&selected=1")
+    expect(page.locator("#search")).to_have_value("Python")
+    expect(page.locator("#workplace-filter")).to_have_value("any")
+    expect_stored_filters(page, {"q": ["Python"], "selected": [], "cursor": []})
+    page.get_by_role("link", name=re.compile("Next 25 jobs")).click()
+    expect(page.locator("[data-job-row]")).to_have_count(5)
+    expect_stored_filters(page, {"q": ["Python"], "selected": [], "cursor": []})
+    page.goto(base)
+    expect(page.locator("[data-job-row]")).to_have_count(25)
+    expect(page).not_to_have_url(re.compile("cursor=|selected="))
+
+    # Enhanced form changes and history navigation update the remembered state.
+    page.select_option("#days-filter", "90")
+    expect_stored_filters(page, {"days": ["90"]})
+    page.go_back()
+    expect(page.locator("#days-filter")).to_have_value("0")
+    expect_stored_filters(page, {"days": []})
+    page.go_forward()
+    expect(page.locator("#days-filter")).to_have_value("90")
+    expect_stored_filters(page, {"days": ["90"]})
+    page.locator("#search").fill("canonical")
+    expect_stored_filters(page, {"q": ["canonical"]})
+    page.get_by_role("link", name=re.compile("Search: canonical")).click()
+    expect_stored_filters(page, {"q": [], "days": ["90"]})
+    page.get_by_role("link", name="Career", exact=True).click()
+    page.get_by_role("link", name="Jobs", exact=True).click()
+    expect(page.locator("#search")).to_have_value("")
+    expect(page.locator("#days-filter")).to_have_value("90")
+
+    page.locator("#filters").get_by_role("link", name="Reset to remote jobs").click()
+    expect_stored_filters(page, {"q": [], "days": [], "workplace": ["remote"]})
+    page.goto(base)
+    expect(page.locator("#days-filter")).to_have_value("0")
+    expect(page.locator("#workplace-filter")).to_have_value("remote")
+
+    # Corrupt or unavailable storage must preserve ordinary browsing.
+    page.evaluate("localStorage.setItem('actually-remote:filters:v1', '{broken')")
+    page.goto(base)
+    expect(page.locator("[data-job-row]")).to_have_count(25)
+    expect_stored_filters(page, {"q": [], "days": [], "workplace": ["remote"]})
+    blocked_context = browser.new_context()
+    blocked_context.add_init_script(
+        """Object.defineProperty(window, 'localStorage', {
+            get() { throw new DOMException('Unavailable', 'SecurityError'); }
+        });"""
+    )
+    blocked = blocked_context.new_page()
+    blocked_errors = []
+    blocked.on("pageerror", lambda error: blocked_errors.append(str(error)))
+    blocked.goto(base)
+    expect(blocked.locator("[data-job-row]")).to_have_count(25)
+    blocked.select_option("#days-filter", "90")
+    expect(blocked.get_by_role("link", name=re.compile("Posted within: 90"))).to_have_count(1)
+    assert not blocked_errors, blocked_errors
+    blocked_context.close()
+
+    nojs_context = browser.new_context(java_script_enabled=False)
+    nojs = nojs_context.new_page()
+    nojs.goto(base + filtered)
+    nojs.get_by_role("link", name=re.compile("Search: canonical")).click()
+    expect(nojs.locator("#search")).to_have_value("")
+    nojs.get_by_role("link", name=re.compile("Role: engineering")).click()
+    expect(nojs.get_by_role("link", name=re.compile("Role: engineering"))).to_have_count(0)
+    nojs.get_by_role("link", name=re.compile("Posted within: 90")).click()
+    expect(nojs.locator("#days-filter")).to_have_value("0")
+    nojs.goto(base)
+    expect(nojs.locator("[data-job-row]")).to_have_count(25)
+    nojs_context.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--browse-only", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="actually-remote-browser-") as temporary:
         Settings.model_config["env_file"] = None
@@ -198,6 +317,12 @@ def main():
                         errors.append(message.text) if message.type == "error" else None
                     ),
                 )
+                assert_browse_filters(page, base, browser)
+                if args.browse_only:
+                    assert not errors, errors
+                    browser.close()
+                    print(json.dumps({"status": "passed", "browse_filters": True}))
+                    return
                 page.goto(base + "/career")
                 page.locator("#base-import").fill(BASE_RESUME)
                 page.locator("#bank-import").fill(BANK)
@@ -330,6 +455,7 @@ def main():
                 json.dumps(
                     {
                         "status": "passed",
+                        "browse_filters_and_local_storage": True,
                         "local_import_review": True,
                         "encrypted_settings_form": True,
                         "job_generation": True,

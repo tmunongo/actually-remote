@@ -232,6 +232,30 @@ def test_search_filter_combinations_scope_and_url_state(site):
     assert "UTC+2" in response.text and "Confirmed 97%" not in response.text
 
 
+def test_initial_browse_renders_profile_defaults_for_local_filter_restore(site):
+    from remotefit.store.models import profiles
+
+    app, client = site
+    user = app.state.workspace.owner()
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(profiles)
+            .where(profiles.c.user_id == user.id)
+            .values(keywords_json='["Python"]', role_families_json='["engineering"]')
+        )
+    # The bare entry must reach the browser before redirecting to explicit defaults,
+    # so its script can distinguish a fresh visit from a shared search URL.
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 200
+    tree = LexborHTMLParser(response.text)
+    assert tree.css_first('#search[value="Python"]') is not None
+    workspace = tree.css_first("#workspace")
+    assert workspace is not None
+    assert "role=engineering" in (workspace.attributes["data-filter-query"] or "")
+    assert "Search: Python" not in client.get("/?workplace=remote").text
+    assert ids(client.get("/?country=ZW", follow_redirects=False)) == [1, 8]
+
+
 def test_full_page_fragments_and_history_restore(site):
     _, client = site
     url = "/?workplace=remote&q=python&sort=relevance"

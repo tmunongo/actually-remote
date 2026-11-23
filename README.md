@@ -31,6 +31,10 @@ progress and unavailable boards. Reload the search results to see newly fetched
 jobs. Failed or partial fetches retry after 15 minutes; existing listings remain
 available. Jobs disappear only after two complete successful fetches omit them.
 
+Applied search text, filters and sort order are remembered in this browser's local
+storage and restored when you return to Jobs. Explicit search URLs take precedence.
+Removing a filter or resetting to remote jobs also updates the remembered filters.
+
 To refresh the catalogue immediately:
 
 ```sh
