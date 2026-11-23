@@ -10,7 +10,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from remotefit.career.models import CareerProfile
 from remotefit.career.store import Conflict
-from remotefit.documents.rendering import render_document
+from remotefit.documents.rendering import MIN_PAGE_FILL, render_document
 from remotefit.services.catalog import external_url
 from remotefit.web.routes.career import owner
 
@@ -119,9 +119,10 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         raise HTTPException(404, "Revision not found") from None
     error = ""
     try:
-        pages = render_document(document["resume_md"], document["paper"]).pages
+        layout = render_document(document["resume_md"], document["paper"])
+        pages, page_fill = layout.pages, layout.page_fill[0]
     except ValueError as exc:
-        pages, error = None, str(exc)
+        pages, page_fill, error = None, None, str(exc)
     refreshed = request.app.state.documents.get(owner(request), draft_id)
     if revision is None and refreshed["current_revision"] != document["number"]:
         return RedirectResponse(f"/applications/{draft_id}", status_code=303)
@@ -134,6 +135,8 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         job=json.loads(draft["job_snapshot_json"]),
         career=CareerProfile.model_validate_json(draft["career_snapshot_json"]),
         pages=pages,
+        page_fill=page_fill,
+        underfilled=pages == 1 and (page_fill or 0) < MIN_PAGE_FILL,
         error=error,
         runs=request.app.state.documents.runs(owner(request), draft_id),
         sources=json.loads(document["sources_json"]),
@@ -221,7 +224,12 @@ def page_count(
         result = render_document(
             document["resume_md" if kind == "resume" else "cover_md"], document["paper"], kind
         )
-        return {"pages": result.pages, "revision": revision}
+        return {
+            "pages": result.pages,
+            "revision": revision,
+            "page_fill": result.page_fill[0],
+            "underfilled": result.pages == 1 and result.page_fill[0] < MIN_PAGE_FILL,
+        }
     except ValueError, LookupError:
         raise HTTPException(422, "Could not preview this document") from None
 

@@ -13,12 +13,14 @@ from typing import Literal
 DocumentKind = Literal["resume", "cover"]
 PaperSize = Literal["A4", "Letter"]
 SLOTS = BoundedSemaphore(2)
+MIN_PAGE_FILL = 0.85
 
 
 @dataclass(frozen=True)
 class RenderedPDF:
     pdf: bytes
     pages: int
+    page_fill: tuple[float, ...]
 
 
 @lru_cache(maxsize=16)
@@ -44,7 +46,9 @@ def render_document(
                 env=environment,
             )
         value = json.loads(result.stdout)
-        return RenderedPDF(base64.b64decode(value["pdf"]), value["pages"])
+        return RenderedPDF(
+            base64.b64decode(value["pdf"]), value["pages"], tuple(value["page_fill"])
+        )
     except subprocess.SubprocessError, ValueError, KeyError:
         raise ValueError(
             "PDF rendering failed. Check document length and the installed Pango libraries."

@@ -90,10 +90,13 @@ The bank is separate from the short résumé: Gemini selects relevant achievemen
 and lightly adapts their wording. Contact details, employers, titles, dates and
 education come from your saved facts. Generated wording still needs your review.
 
-Initial generation targets one page and performs at most two extra shortening
-passes. Later generation and **Fit to one page** produce separate candidates for
-review. They never silently replace manual edits. Overflow remains visible, and
-multi-page export requires an explicit choice. PDFs use fixed, readable typography.
+Initial generation targets a substantial page with fixed 11-point typography.
+It measures both page count and the fraction of printable height used, with at
+most two extra layout passes: adding unused relevant evidence when the page is
+sparse, or tightening content when it overflows. The best-fitting candidate is
+kept, and remaining underfill or overflow is reported. Later generation and
+**Fit to one page** produce separate candidates for review. They never silently
+replace manual edits. Multi-page export requires an explicit choice.
 
 If generation fails, its status explains the selected model, provider HTTP error
 or request timeout, and what to try next. **Retry generation** (or **Retry fitting**)

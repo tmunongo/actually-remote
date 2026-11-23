@@ -140,6 +140,7 @@
 @layer components {
   .generation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1.25rem; }
   .generation-actions a { font-size: .875rem; }
+  .generation-actions button:disabled { opacity: .55; cursor: wait; }
   .generation-result { padding: .75rem 0; border-top: 1px solid var(--rule); font-size: .875rem; }
   .generation-result p { display: inline; margin-inline: .5rem; }
   .document-diff { white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.6 ui-monospace, monospace; max-height: 28rem; overflow: auto; }

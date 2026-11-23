@@ -5,7 +5,7 @@ import pytest
 
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
 from remotefit.career.store import Conflict
-from remotefit.documents.gemini import FitProposal
+from remotefit.documents.gemini import FitProposal, TailoredApplication
 from remotefit.documents.generation import Generation
 from remotefit.settings import Settings
 from remotefit.store.migrate import migrate
@@ -99,8 +99,125 @@ def test_generation_selects_sources_measures_pdf_and_keeps_snapshot(local):
     assert "2023 -- Present" in result["resume_md"]
     assert json.loads(result["sources_json"])[0]["id"] == source
     assert writer.calls == 1
-    assert app.state.documents.runs(owner, draft)[0]["status"] == "ready"
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "ready" and "uses only" in run["message"]
     assert "synthetic-key" not in app.state.documents.get(owner, draft)["career_snapshot_json"]
+
+
+def test_sparse_one_page_generation_adds_unused_source_evidence(local):
+    app, owner, draft, source = local
+    saved = app.state.documents.get(owner, draft)
+    profile = CareerProfile.model_validate_json(saved["career_snapshot_json"])
+    extra = [
+        Achievement(text="Designed durable database migrations with safe production rollbacks."),
+        Achievement(text="Built developer tooling to diagnose query performance in production."),
+    ]
+    profile.blocks[0].bullets.extend(extra)
+    draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
+
+    class ExpandingWriter(Writer):
+        async def complete(self, api_key, model, instruction, payload, schema):
+            output = json.loads(
+                await super().complete(api_key, model, instruction, payload, schema)
+            )
+            if self.calls > 1:
+                assert "fitting_feedback" in payload
+                assert payload["previous_draft"]["achievements"] == output["achievements"]
+                output["achievements"].extend(
+                    {"source_id": achievement.id, "text": achievement.text} for achievement in extra
+                )
+            return json.dumps(output)
+
+    writer = ExpandingWriter(source)
+    generation = Generation(app.state.documents, app.state.career, writer)
+
+    async def exercise():
+        generation.start(owner, draft, 1, initial=True)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert writer.calls == 2, "A sparse first page must not discard available supporting evidence"
+    result = app.state.documents.revision(owner, draft)
+    assert all(achievement.text in result["resume_md"] for achievement in extra)
+    assert len(json.loads(result["sources_json"])) == 3
+
+
+@pytest.mark.parametrize("initial", [True, False])
+def test_provider_failure_during_sparse_refinement_preserves_valid_proposal(local, initial):
+    app, owner, draft, source = local
+    saved = app.state.documents.get(owner, draft)
+    profile = CareerProfile.model_validate_json(saved["career_snapshot_json"])
+    profile.blocks[0].bullets.append(Achievement(text="Built a database debugging tool."))
+    draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
+    first = app.state.documents.revision(owner, draft)
+
+    class ProviderFailure(Exception):
+        status_code = 503
+
+    class FailingRefinementWriter(Writer):
+        async def complete(self, api_key, model, instruction, payload, schema):
+            assert schema is TailoredApplication
+            output = await super().complete(api_key, model, instruction, payload, schema)
+            if self.calls == 2:
+                assert "fitting_feedback" in payload
+                raise ProviderFailure("synthetic-key PRIVATE_CAREER_TEXT")
+            return output
+
+    writer = FailingRefinementWriter(source)
+    generation = Generation(app.state.documents, app.state.career, writer)
+
+    async def exercise():
+        generation.start(owner, draft, 1, initial=initial)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert writer.calls == 2
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "ready" and run["candidate_revision"] == 2
+    result = app.state.documents.revision(owner, draft, 2)
+    assert "A backend engineer building reliable APIs." in result["resume_md"]
+    assert "Reduced processing time by 40% with Python." in result["resume_md"]
+    assert "Dear Acme team" in result["cover_md"]
+    assert [s["id"] for s in json.loads(result["sources_json"])] == [source]
+    assert app.state.documents.revision(owner, draft, 1) == first
+    assert app.state.documents.get(owner, draft)["current_revision"] == (2 if initial else 1)
+
+
+@pytest.mark.parametrize("refinement", ["still-sparse", "overflows"])
+def test_page_refinement_is_bounded_and_keeps_best_one_page_candidate(local, refinement):
+    from remotefit.documents.rendering import render_document
+
+    app, owner, draft, source = local
+    saved = app.state.documents.get(owner, draft)
+    profile = CareerProfile.model_validate_json(saved["career_snapshot_json"])
+    extra = Achievement(text="Built a database debugging tool.")
+    profile.blocks[0].bullets.append(extra)
+    draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
+
+    class RefiningWriter(Writer):
+        async def complete(self, api_key, model, instruction, payload, schema):
+            output = json.loads(
+                await super().complete(api_key, model, instruction, payload, schema)
+            )
+            if self.calls > 1 and refinement == "overflows":
+                output["summary"] = "Reliable production database and tooling experience. " * 28
+                output["achievements"][0]["text"] *= 45
+                output["achievements"].append({"source_id": extra.id, "text": extra.text * 60})
+            return json.dumps(output)
+
+    writer = RefiningWriter(source)
+    generation = Generation(app.state.documents, app.state.career, writer)
+
+    async def exercise():
+        generation.start(owner, draft, 1, initial=True)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    assert writer.calls == 3
+    result = app.state.documents.revision(owner, draft)
+    assert render_document(result["resume_md"]).pages == 1
+    assert result["resume_md"].count("Reduced processing time by 40% with Python.") == 1
+    assert "uses only" in app.state.documents.runs(owner, draft)[0]["message"]
 
 
 def test_edits_during_generation_survive_and_result_becomes_candidate(local):

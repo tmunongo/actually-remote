@@ -1,6 +1,7 @@
 """Offline local-workspace browser acceptance; synthetic data and a fake writer."""
 
 import argparse
+import asyncio
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
@@ -59,6 +61,9 @@ class SyntheticWriter:
             self.overload_reported = True
             raise SyntheticOverload("synthetic-browser-key PRIVATE_CAREER_TEXT")
         if schema is FitProposal:
+            gate = os.environ.get("BROWSER_GENERATION_GATE")
+            while gate and not Path(gate).exists():
+                await asyncio.sleep(0.05)
             return json.dumps(
                 {
                     "resume_md": (
@@ -234,7 +239,11 @@ def main():
         base = f"http://localhost:{port}"
         database = f"sqlite:///{temporary}/browser.db"
         os.environ.update(
-            DATABASE_URL=database, BASE_URL=base, REMOTEFIT_ENV="dev", AUTO_INGEST="false"
+            DATABASE_URL=database,
+            BASE_URL=base,
+            REMOTEFIT_ENV="dev",
+            AUTO_INGEST="false",
+            BROWSER_GENERATION_GATE=str(Path(temporary) / "release-generation"),
         )
         migrate()
         engine = build_engine(database)
@@ -394,10 +403,76 @@ def main():
                 )
                 page.get_by_role("link", name="Return to current version", exact=True).click()
                 expect(page.locator("#resume-markdown")).to_contain_text("This sentence is my own")
+                generation_requests = []
+
+                def record_generation_request(request):
+                    if request.method == "POST" and re.search(
+                        r"/applications/\d+/generate$", request.url
+                    ):
+                        generation_requests.append(
+                            parse_qs(request.post_data or "").get("mode", [""])[0]
+                        )
+
+                generation_probe = """() => {
+                    document.addEventListener('submit', event => {
+                        if (!event.target.matches('[data-run-form]')) return;
+                        if (event.defaultPrevented) return;
+                        const buttons = [...document.querySelectorAll('[data-run-form] button')];
+                        sessionStorage.setItem('browser:generation-disabled',
+                            String(buttons.length > 0 && buttons.every(button => button.disabled)));
+                        queueMicrotask(() => event.submitter.click());
+                    });
+                }"""
+                page.on("request", record_generation_request)
+                page.evaluate(generation_probe)
+                page.add_init_script(
+                    "document.addEventListener('DOMContentLoaded', " + generation_probe + ");"
+                )
+                page.evaluate("sessionStorage.removeItem('browser:generation-disabled')")
                 page.get_by_role("button", name="Fit to one page", exact=True).click()
+                assert generation_requests == ["fit"], "The chosen action must survive disabling"
+                assert page.evaluate("sessionStorage.getItem('browser:generation-disabled')") == (
+                    "true"
+                ), "Generation controls must disable immediately on submission"
+                expect(page.get_by_role("button", name="Generate new candidate")).to_be_disabled()
+                expect(page.get_by_role("button", name="Fit to one page")).to_be_disabled()
+                page.evaluate(
+                    """() => new Promise(resolve => {
+                        document.addEventListener('htmx:afterSwap', function swapped(event) {
+                            if (event.detail.target.id !== 'generation-status') return;
+                            document.removeEventListener('htmx:afterSwap', swapped);
+                            resolve();
+                        });
+                    })"""
+                )
+                expect(page.get_by_role("button", name="Generate new candidate")).to_be_disabled()
+                expect(page.get_by_role("button", name="Fit to one page")).to_be_disabled()
+                busy_context = browser.new_context(java_script_enabled=False)
+                busy_page = busy_context.new_page()
+                busy_page.goto(current_url)
+                expect(
+                    busy_page.get_by_role("button", name="Generate new candidate")
+                ).to_be_disabled()
+                expect(busy_page.get_by_role("button", name="Fit to one page")).to_be_disabled()
+                busy_context.close()
+                duplicate = context.request.post(
+                    current_url + "/generate",
+                    form={
+                        "csrf_token": page.locator(
+                            '[data-run-form] input[name="csrf_token"]'
+                        ).first.input_value(),
+                        "revision": edited_revision,
+                        "mode": "generate",
+                    },
+                    headers={"Origin": base},
+                )
+                assert duplicate.status == 409, "The server must also reject duplicate generation"
+                Path(os.environ["BROWSER_GENERATION_GATE"]).touch()
                 expect(page.get_by_role("link", name="Review candidate").first).to_be_visible(
                     timeout=30000
                 )
+                expect(page.get_by_role("button", name="Generate new candidate")).to_be_enabled()
+                expect(page.get_by_role("button", name="Fit to one page")).to_be_enabled()
                 expect(page.locator("#document-version option").first).to_contain_text(
                     "Fit to one page"
                 )
@@ -469,7 +544,13 @@ def main():
                 expect(page.locator("#generation-status")).to_contain_text("HTTP 503")
                 expect(page.locator("#generation-status")).to_contain_text("high demand")
                 assert "PRIVATE_CAREER_TEXT" not in page.locator("#generation-status").inner_text()
+                expect(page.get_by_role("button", name="Generate new candidate")).to_be_enabled()
+                page.evaluate("sessionStorage.removeItem('browser:generation-disabled')")
                 page.get_by_role("button", name="Retry generation", exact=True).click()
+                assert generation_requests == ["fit", "generate"]
+                assert (
+                    page.evaluate("sessionStorage.getItem('browser:generation-disabled')") == "true"
+                )
                 expect(page.locator("#generation-status")).not_to_contain_text("HTTP 503")
                 expect(page.get_by_role("link", name="Review candidate").first).to_be_visible(
                     timeout=30000
@@ -503,6 +584,7 @@ def main():
                         "manual_retry_after_overload": True,
                         "stale_errors_cleared": True,
                         "document_tab_spacing": True,
+                        "generation_controls_lock_until_finished": True,
                         "console_errors": errors,
                     }
                 )

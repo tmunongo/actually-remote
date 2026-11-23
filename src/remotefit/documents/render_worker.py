@@ -9,6 +9,7 @@ from pathlib import Path
 import markdown
 import nh3
 from weasyprint import CSS, HTML
+from weasyprint.formatting_structure.boxes import LineBox
 from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher, URLFetcherResponse
 
@@ -50,6 +51,20 @@ def safe_html(source: str) -> str:
     )
 
 
+def page_fill(page) -> float:
+    # Keep WeasyPrint's layout internals inside this worker (pinned to major 70).
+    box = page._page_box
+    bottom = max(
+        (
+            line.border_box_y() + line.border_height()
+            for line in box.descendants()
+            if isinstance(line, LineBox)
+        ),
+        default=box.content_box_y(),
+    )
+    return max(0.0, min(1.0, (bottom - box.content_box_y()) / box.height))
+
+
 def main():
     content = json.load(sys.stdin)
     if content["paper"] not in {"A4", "Letter"}:
@@ -58,8 +73,7 @@ def main():
     css += """
     @font-face { font-family: Resume; src: url('asset:resume-font'); }
     body { font-family: Resume, serif; }
-    @media print { body { font-size: 10pt; }
-      h2, h3 { break-after: avoid; } li { break-inside: avoid; } }
+    @media print { h2, h3 { break-after: avoid; } li { break-inside: avoid; } }
     """
     css += f"@page {{ size: {content['paper']}; }}"
     if content["kind"] == "cover":
@@ -76,7 +90,15 @@ def main():
     )
     pdf = document.write_pdf()
     assert pdf is not None
-    print(json.dumps({"pages": len(document.pages), "pdf": base64.b64encode(pdf).decode()}))
+    print(
+        json.dumps(
+            {
+                "pages": len(document.pages),
+                "page_fill": [page_fill(page) for page in document.pages],
+                "pdf": base64.b64encode(pdf).decode(),
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

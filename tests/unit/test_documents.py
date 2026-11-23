@@ -70,6 +70,19 @@ def test_real_pdf_pages_unicode_links_and_paper(paper):
     )
 
 
+@pytest.mark.parametrize("paper", ["A4", "Letter"])
+def test_pdf_measures_used_printable_height_separately_from_page_count(paper):
+    sparse = render_document("# Example Candidate\n\n## Skills\n\n- Python, SQL", paper)
+    substantial = render_document(
+        "# Example Candidate\n\n## Experience\n\n"
+        + "\n".join(f"- Built reliable production service {i}." for i in range(32)),
+        paper,
+    )
+    assert sparse.pages == substantial.pages == 1
+    assert 0 < sparse.page_fill[0] < 0.2
+    assert 0.5 < substantial.page_fill[0] < 1
+
+
 def test_overflow_is_measured_and_unsafe_markdown_cannot_inject_resources():
     text = (
         "# Name\n\n<script>secret-script</script>\n\n![image](file:///etc/passwd)\n\n[unsafe](javascript:alert(1))\n\n"
@@ -81,6 +94,8 @@ def test_overflow_is_measured_and_unsafe_markdown_cannot_inject_resources():
     result = render_document(text)
     pdf = PdfReader(io.BytesIO(result.pdf))
     assert len(pdf.pages) == result.pages > 1
+    assert len(result.page_fill) == result.pages
+    assert all(0 < used <= 1 for used in result.page_fill)
     content = "".join(p.extract_text() for p in pdf.pages)
     assert "secret-script" not in content and "root:" not in content
     for page in pdf.pages:
@@ -183,6 +198,13 @@ def test_generation_status_replaces_old_errors_on_page_and_poll(local, status):
             assert panel.text().count("Generation ·") == 1
             assert f"Generation · {status.capitalize()}" in panel.text()
             assert bool(panel.attributes.get("hx-trigger")) == (status in {"queued", "running"})
+            if not suffix:
+                buttons = LexborHTMLParser(response.text).css("[data-run-form] button")
+                assert len(buttons) >= 2
+                assert all(
+                    ("disabled" in button.attributes) == (status in {"queued", "running"})
+                    for button in buttons
+                ), "Generation controls must stay disabled while an application is generating"
         assert len(store.runs(owner, draft)) == 3
 
 
@@ -191,7 +213,12 @@ def test_native_editor_exports_matching_revision_and_explicit_overflow(local):
     with TestClient(app, base_url="http://localhost:8000") as client:
         page = client.get(f"/applications/{draft}")
         assert page.status_code == 200 and "1 page" in page.text
-        node = LexborHTMLParser(page.text).css_first('input[name="csrf_token"]')
+        tree = LexborHTMLParser(page.text)
+        status = tree.css_first("#page-status.notice")
+        assert status is not None and "uses only" in status.text()
+        layout = client.get(f"/applications/{draft}/page-count?revision=1").json()
+        assert layout["underfilled"] is True and 0 < layout["page_fill"] < 0.85
+        node = tree.css_first('input[name="csrf_token"]')
         assert node is not None
         response = client.post(
             f"/applications/{draft}/save",

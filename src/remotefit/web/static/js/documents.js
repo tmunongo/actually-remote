@@ -35,8 +35,8 @@
       if (number !== revision.value) return;
       const overflow = result.pages > 1;
       const pageStatus = document.getElementById("page-status");
-      pageStatus.textContent = overflow ? `${result.pages} pages · résumé exceeds the one-page target. Shorten it or explicitly export multiple pages.` : "1 page · résumé fits the target.";
-      pageStatus.className = overflow ? "notice" : "help";
+      pageStatus.textContent = overflow ? `${result.pages} pages · résumé exceeds the one-page target. Shorten it or explicitly export multiple pages.` : result.underfilled ? `1 page · uses only ${Math.round(result.page_fill * 100)}% of the printable page. Review the selected achievements for more relevant detail.` : "1 page · résumé fits the target.";
+      pageStatus.className = overflow || result.underfilled ? "notice" : "help";
       document.querySelector('[data-export="resume"]').href = `${base}/resume.pdf?revision=${number}${overflow ? "&allow_overflow=1" : ""}`;
       document.querySelector('[data-export="resume"]').textContent = overflow ? "Export multi-page résumé" : "Résumé PDF";
       document.querySelector('[data-export="cover"]').href = `${base}/cover.pdf?revision=${number}`;
@@ -53,6 +53,38 @@
     preview();
   }));
   cover.hidden = true;
+  let generationPending = false;
+  function generationBusy() {
+    return generationPending || document.getElementById("generation-status").dataset.running === "true";
+  }
+  function syncGenerationControls() {
+    const busy = generationBusy();
+    document.querySelectorAll("[data-run-form]").forEach(runForm => {
+      runForm.setAttribute("aria-busy", String(busy));
+      runForm.querySelectorAll("button").forEach(button => { button.disabled = busy; });
+    });
+  }
+  syncGenerationControls();
+  document.addEventListener("submit", event => {
+    if (!(event.target instanceof HTMLFormElement) || !event.target.matches("[data-run-form]")) return;
+    if (generationBusy()) { event.preventDefault(); return; }
+    if (dirty || saving || conflicted) {
+      event.preventDefault(); text("Save your edits before requesting a proposal.");
+      if (!conflicted) save();
+      return;
+    }
+    // Disabled submit buttons are omitted from native form data; preserve the chosen mode.
+    if (event.submitter instanceof HTMLButtonElement && event.submitter.name) {
+      const mode = document.createElement("input");
+      mode.type = "hidden"; mode.name = event.submitter.name; mode.value = event.submitter.value;
+      event.target.append(mode);
+    }
+    generationPending = true;
+    syncGenerationControls();
+  });
+  document.addEventListener("htmx:afterSwap", event => {
+    if (event.detail.target.id === "generation-status") syncGenerationControls();
+  });
   if (form.dataset.autosave !== "true") return;
   async function save() {
     if (saving || conflicted || !dirty) return;
@@ -83,10 +115,6 @@
   document.querySelectorAll("[data-export]").forEach(link => link.addEventListener("click", event => {
     if (dirty || saving || conflicted) { event.preventDefault(); text("Save your latest edits before downloading."); if (!conflicted) save(); }
   }));
-  document.addEventListener("submit", event => {
-    if (!(event.target instanceof HTMLFormElement) || !event.target.matches("[data-run-form]")) return;
-    if (dirty || saving || conflicted) { event.preventDefault(); text("Save your edits before requesting a proposal."); if (!conflicted) save(); }
-  });
   document.addEventListener("htmx:afterSwap", event => {
     if (event.detail.target.id !== "generation-status") return;
     const generation = document.getElementById("generation-status");

@@ -21,7 +21,7 @@ from remotefit.documents.errors import (
     provider_status,
 )
 from remotefit.documents.gemini import FitProposal, GeminiWriter, TailoredApplication, Writer
-from remotefit.documents.rendering import render_document
+from remotefit.documents.rendering import MIN_PAGE_FILL, RenderedPDF, render_document
 from remotefit.documents.store import DocumentStore
 
 INSTRUCTION = """Write a factual, concise application in the candidate's voice.
@@ -30,8 +30,15 @@ Select the most relevant ENABLED achievements from the entire bank, using their 
 Lightly tighten wording, preserving meaning, ownership, metrics and technical facts.
 Never invent skills, numbers, employers, qualifications or experience.
 Choose skill_indices from the supplied skills list; do not add new skills.
-Target a one-page resume: roughly 300-400 words, short summary, 4 bullets for the
-most relevant current role, 2-3 for earlier roles, at most one relevant project.
+Build a substantial one-page resume using the strongest relevant evidence.
+Aim to use 85-95% of the printable page with the application's fixed readable
+typography. Do not impose arbitrary word or bullet limits or leave a sparse page
+while relevant achievements remain unused. Keep the summary short and specific;
+prioritize concrete accomplishments, technical depth and relevant projects.
+Do not pad with repetition, generic claims or unsupported experience to fill space.
+When layout feedback is supplied, refine the previous_draft using the full bank:
+add relevant evidence to an underfilled page, or tighten lower-priority detail
+when it overflows. Preserve useful detail that already fits.
 Education headings are supplied by the application. Avoid duplicating them.
 Write a specific cover_body of 200-300 words, starting with a salutation and
 ending with the candidate's name. Use selected achievements, no placeholders,
@@ -48,6 +55,7 @@ Target one page with fixed readable typography; do not add CSS or HTML styles.
 The user will review your proposed changes before accepting them.
 Return only the requested JSON.
 """
+TARGET_PAGE_FILL = 0.9
 
 
 def validate_selection(profile: CareerProfile, output: TailoredApplication) -> tuple[dict, list]:
@@ -192,12 +200,18 @@ class Generation:
                             "writing_guidance": snapshot["writing_guidance"],
                             "paper": snapshot["paper"],
                         }
-                        output = None
+                        best: tuple[TailoredApplication, str, list, RenderedPDF] | None = None
+                        best_score = (float("inf"), float("inf"))
                         for attempt in range(3):
                             stage = "provider"
-                            raw = await self._ask(
-                                key, snapshot, INSTRUCTION, payload, TailoredApplication
-                            )
+                            try:
+                                raw = await self._ask(
+                                    key, snapshot, INSTRUCTION, payload, TailoredApplication
+                                )
+                            except Exception:
+                                if best is None:
+                                    raise
+                                break
                             stage = "response"
                             output = TailoredApplication.model_validate_json(raw)
                             stage = "sources"
@@ -212,13 +226,35 @@ class Generation:
                             measured = await asyncio.to_thread(
                                 render_document, resume, snapshot["paper"], "resume"
                             )
-                            if measured.pages == 1 or attempt == 2:
-                                break
-                            payload["fitting_feedback"] = (
-                                f"The previous output occupied {measured.pages} pages. "
-                                f"Shorten more; target {max(200, 320 - attempt * 60)} words."
+                            score = (
+                                measured.pages,
+                                abs(sum(measured.page_fill) - TARGET_PAGE_FILL),
                             )
-                        assert output is not None
+                            if score < best_score:
+                                best, best_score = (output, resume, sources, measured), score
+                            unused = any(achievement["id"] not in selected for achievement in bank)
+                            if attempt == 2 or (
+                                measured.pages == 1
+                                and (measured.page_fill[0] >= MIN_PAGE_FILL or not unused)
+                            ):
+                                break
+                            payload["previous_draft"] = output.model_dump(exclude={"cover_body"})
+                            if measured.pages > 1:
+                                payload["fitting_feedback"] = (
+                                    f"The previous output occupied {measured.pages} pages. "
+                                    "Tighten wording and lower-priority detail to fit one page; "
+                                    "preserve the strongest evidence and avoid over-shortening."
+                                )
+                            else:
+                                payload["fitting_feedback"] = (
+                                    "The previous output fills only "
+                                    f"{measured.page_fill[0]:.0%} of the printable page. "
+                                    "Add the strongest unused relevant achievements from the bank "
+                                    "and concrete detail from their source text. Aim for 85-95% "
+                                    "page use without repetition or unsupported claims."
+                                )
+                        assert best is not None
+                        output, resume, sources, measured = best
                         cover = "\n\n".join(
                             [
                                 f"# {profile.name}",
@@ -263,6 +299,12 @@ class Generation:
                         message = (
                             f"Ready to review; the résumé is {measured.pages} pages "
                             "and still needs shortening."
+                        )
+                    elif measured.page_fill[0] < MIN_PAGE_FILL:
+                        message = (
+                            "Ready to review; the résumé uses only "
+                            f"{measured.page_fill[0]:.0%} of the printable page. "
+                            "Review the available career evidence for more relevant detail."
                         )
                     self.documents.update_run(run_id, "ready", message=message, candidate=number)
         except asyncio.CancelledError:
