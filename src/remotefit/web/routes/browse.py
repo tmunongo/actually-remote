@@ -108,6 +108,38 @@ def catalog_status(request: Request):
     return request.app.state.renderer.response(request, "RefreshStatus")
 
 
+@router.post("/jobs/{job_id}/match")
+async def calculate_match(request: Request, job_id: int, user: CurrentUser):
+    form = await request.form()
+    try:
+        query = parse_search(QueryParams(str(form.get("query_string", ""))))
+    except ValidationError, ValueError:
+        return problem(request, "Check your search parameters.", 422)
+    row = request.app.state.catalog.index.detail(job_id, user_id=user.id)
+    if row is None:
+        return problem(request, "This job is no longer available.", 404)
+    error = ""
+    try:
+        await request.app.state.matching.calculate(user.id, row)
+    except ValueError as exc:
+        error = str(exc)
+    job = request.app.state.catalog.detail(
+        job_id, query, user_id=user.id, audience=get_audience(request)
+    )
+    if job is None:
+        return problem(request, "This job is no longer available.", 404)
+    if not fragment(request) and not error:
+        return RedirectResponse(job.detail_url, status_code=303)
+    return request.app.state.renderer.response(
+        request,
+        "JobMatch" if fragment(request) else "DetailPage",
+        job=job,
+        query=query,
+        status_code=422 if error else 200,
+        **({"error": error} if fragment(request) else {"match_error": error}),
+    )
+
+
 @router.post("/jobs/{job_id}/state")
 async def set_state(request: Request, job_id: int, user: CurrentUser):
     form = await request.form()

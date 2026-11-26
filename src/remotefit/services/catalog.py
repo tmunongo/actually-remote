@@ -14,8 +14,10 @@ from pydantic import BaseModel, Field
 
 from remotefit.domain.audience import Audience
 from remotefit.domain.eligibility import LABELS, Assessment, EligibilityScope, verdict
+from remotefit.domain.matching import JobMatchView
 from remotefit.domain.search import SearchParams
 from remotefit.services.eligibility_config import load_policy
+from remotefit.services.matching import JobMatchService
 from remotefit.services.profiles import COUNTRIES
 from remotefit.store.personal import PersonalStore
 from remotefit.store.search import SearchIndex
@@ -71,6 +73,7 @@ class JobView(BaseModel):
     eligibility_glyph: str = "□"
     eligibility_explanation: str = ""
     evidence: list[dict[str, Any]] = Field(default_factory=list)
+    match: JobMatchView | None = None
 
 
 class BrowseView(BaseModel):
@@ -159,8 +162,10 @@ class CatalogService:
         personal: PersonalStore,
         secret: str,
         policies: dict[str, Any] | None = None,
+        matching: JobMatchService | None = None,
     ):
         self.index, self.personal = index, personal
+        self.matching = matching
         self.signer = URLSafeSerializer(secret, salt="search-cursor-v1")
         if policies is None:
             path = Path(__file__).resolve().parents[3] / "config/sources.yaml"
@@ -332,7 +337,12 @@ class CatalogService:
         audience: Audience | None = None,
     ) -> JobView | None:
         row = self.index.detail(job_id, user_id=user_id, audience=audience)
-        return self._job(row, query, audience) if row else None
+        if not row:
+            return None
+        job = self._job(row, query, audience)
+        if self.matching is not None and user_id is not None:
+            job.match = self.matching.view(user_id, row)
+        return job
 
     def browse(
         self, query: SearchParams, *, user_id: int | None, audience: Audience | None = None

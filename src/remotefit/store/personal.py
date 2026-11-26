@@ -12,6 +12,7 @@ from remotefit.store.models import (
     audit_log,
     career_profiles,
     gold_jobs,
+    job_matches,
     login_tokens,
     oauth_identities,
     profiles,
@@ -55,6 +56,7 @@ class PersonalStore:
             for table in (
                 profiles,
                 career_profiles,
+                job_matches,
                 sessions,
                 oauth_identities,
                 user_job_state,

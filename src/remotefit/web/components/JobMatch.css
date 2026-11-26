@@ -1,0 +1,9 @@
+@layer components {
+  .match-score { display: flex; align-items: baseline; gap: .75rem; }
+  .match-score strong { font: 600 1.8rem var(--sans); font-variant-numeric: tabular-nums; }
+  .match-score strong span { font-size: .9rem; color: var(--muted); }
+  .job-match h4 { font: 600 .9rem var(--sans); margin-bottom: .35rem; }
+  .job-match ul { padding-left: 1.25rem; font-size: .875rem; }
+  .match-loading, .htmx-request .match-ready { display: none; }
+  .htmx-request .match-loading { display: inline; }
+}

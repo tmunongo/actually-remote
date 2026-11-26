@@ -90,6 +90,12 @@ The bank is separate from the short résumé: Gemini selects relevant achievemen
 and lightly adapts their wording. Contact details, employers, titles, dates and
 education come from your saved facts. Generated wording still needs your review.
 
+Open a job and choose **Calculate match** to rate its fit with your saved career
+profile out of 100, with strengths and gaps. This uses your Gemini key and selected
+model only when requested; browsing and opening jobs never generate ratings.
+Saved ratings are reused until the career facts, job description or model change.
+Career fit is separate from remote hiring eligibility and is not a hiring prediction.
+
 Initial generation targets a substantial page with fixed 11-point typography.
 It measures both page count and the fraction of printable height used, with at
 most two extra layout passes: adding unused relevant evidence when the page is

@@ -19,6 +19,7 @@ from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
 
 from remotefit.documents.gemini import FitProposal
+from remotefit.domain.matching import MatchRating
 from remotefit.settings import Settings
 from remotefit.store.database import build_engine
 from remotefit.store.migrate import migrate
@@ -54,6 +55,18 @@ class SyntheticWriter:
         self.overload_reported = False
 
     async def complete(self, api_key, model, instruction, payload, schema):
+        if schema is MatchRating:
+            gate = os.environ.get("BROWSER_MATCH_GATE")
+            while gate and not Path(gate).exists():
+                await asyncio.sleep(0.05)
+            return json.dumps(
+                {
+                    "score": 84,
+                    "summary": "Your Python API work fits the core responsibilities.",
+                    "strengths": ["Relevant Python API delivery."],
+                    "gaps": ["Distributed team experience is not evidenced."],
+                }
+            )
         if (
             payload.get("job", {}).get("title") == "Python Engineer 2"
             and not self.overload_reported
@@ -93,6 +106,7 @@ def create_fixture_app():
     Settings.model_config["env_file"] = None
     app = create_app(Settings())
     app.state.generation.writer = SyntheticWriter()
+    app.state.matching.writer = SyntheticWriter()
     return app
 
 
@@ -244,6 +258,7 @@ def main():
             REMOTEFIT_ENV="dev",
             AUTO_INGEST="false",
             BROWSER_GENERATION_GATE=str(Path(temporary) / "release-generation"),
+            BROWSER_MATCH_GATE=str(Path(temporary) / "release-match"),
         )
         migrate()
         engine = build_engine(database)
@@ -351,11 +366,27 @@ def main():
                 page.goto(base + "/profile")
                 page.select_option("#resident-country", "ZW")
                 page.get_by_role("button", name="Save profile", exact=True).click()
-                page.goto(base + "/?workplace=remote&selected=1")
+                page.goto(base + "/?workplace=remote")
                 expect(page.locator("[data-job-row]").first).to_be_visible()
+                page.get_by_role("link", name="Python Engineer 30", exact=True).click()
+                match_button = page.get_by_role("button", name="Calculate match", exact=True)
+                expect(match_button).to_be_visible()
+                expect(page.locator(".match-loading")).to_be_hidden()
+                match_button.click()
+                expect(page.locator("#job-match-30 button")).to_be_disabled()
+                expect(page.locator(".match-loading")).to_be_visible()
+                expect(page.locator(".match-ready")).to_be_hidden()
+                Path(os.environ["BROWSER_MATCH_GATE"]).touch()
+                expect(page.locator("#job-match-30")).to_contain_text("84/100")
+                expect(page.locator("#job-match-30")).to_contain_text("Strong match")
+                expect(page.locator("[data-job-row]").first).to_be_visible()
+                page.reload()
+                expect(page.locator("#job-match-30")).to_contain_text("84/100")
                 if args.screenshots:
                     args.screenshots.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(args.screenshots / "jobs-desktop.png"), full_page=True)
+                page.goto(base + "/jobs/30")
+                expect(page.locator("#job-match-30")).to_contain_text("84/100")
                 page.goto(base + "/jobs/1")
                 page.get_by_role("button", name="Generate application", exact=True).click()
                 expect(page.locator("#resume-markdown")).to_have_value(
@@ -522,6 +553,9 @@ def main():
                     )
                 nojs_context = browser.new_context(java_script_enabled=False)
                 nojs = nojs_context.new_page()
+                nojs.goto(base + "/jobs/2")
+                nojs.get_by_role("button", name="Calculate match", exact=True).click()
+                expect(nojs.locator("#job-match-2")).to_contain_text("84/100")
                 nojs.goto(current_url)
                 nojs.locator("#cover-markdown").fill(
                     "# Browser Person\n\nA letter edited without JavaScript."
@@ -574,6 +608,8 @@ def main():
                         "local_import_review": True,
                         "encrypted_settings_form": True,
                         "job_generation": True,
+                        "manual_match_rating_and_cache": True,
+                        "native_no_js_match_rating": True,
                         "autosave_and_pdf_content": True,
                         "visible_version_history_and_native_navigation": True,
                         "fitting_review": True,

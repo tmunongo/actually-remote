@@ -1,0 +1,24 @@
+{#def viewer, job, query, error="" #}
+{#css /components/JobMatch.css #}
+<section id="job-match-{{ job.id }}" class="job-match" aria-labelledby="job-match-heading-{{ job.id }}" aria-live="polite">
+  <h3 id="job-match-heading-{{ job.id }}">Your job match</h3>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if job.match and job.match.rating %}
+    {% set rating = job.match.rating %}
+    <p class="match-score"><strong>{{ rating.score }}<span>/100</span></strong> {{ rating.label }}</p>
+    <p>{{ rating.summary }}</p>
+    {% if rating.strengths %}<h4>Strengths</h4><ul>{% for reason in rating.strengths %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+    {% if rating.gaps %}<h4>Gaps to consider</h4><ul>{% for reason in rating.gaps %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+    <p class="help">AI estimate from your saved career profile, not a hiring prediction. Updates to your career profile or this job let you calculate a new rating.</p>
+  {% elif job.match and job.match.unavailable %}
+    <p class="help">{{ job.match.unavailable }}</p>
+    {% if job.match.setup_url %}<p><a href="{{ job.match.setup_url }}">{{ 'Open Career' if job.match.setup_url == '/career' else 'Open Settings' }}</a></p>{% endif %}
+  {% elif job.match %}
+    <p class="help">Compare this job’s requirements with your career profile. Calculated only when you request it, using your Gemini key and selected model.</p>
+    <form method="post" action="/jobs/{{ job.id }}/match" hx-post="/jobs/{{ job.id }}/match" hx-target="#job-match-{{ job.id }}" hx-swap="outerHTML" hx-disabled-elt="find button" hx-sync="this:drop">
+      <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+      <input type="hidden" name="query_string" value="{{ query.pairs() | urlencode }}">
+      <button class="secondary"><span class="match-ready">{{ 'Try again' if error else 'Calculate match' }}</span><span class="match-loading" role="status">Calculating match…</span></button>
+    </form>
+  {% endif %}
+</section>

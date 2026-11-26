@@ -21,10 +21,12 @@ from remotefit.services.catalog import CatalogService
 from remotefit.services.eligibility_config import load_policy
 from remotefit.services.health import HealthService
 from remotefit.services.importing import ImportService
+from remotefit.services.matching import JobMatchService
 from remotefit.services.profiles import ProfileService
 from remotefit.services.workspace import LocalWorkspace
 from remotefit.settings import Settings
 from remotefit.store.database import build_engine
+from remotefit.store.matching import MatchStore
 from remotefit.store.personal import PersonalStore
 from remotefit.store.public_cache import PublicSearchCache
 from remotefit.store.search import SQLiteSearchIndex
@@ -84,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = build_engine(settings.database_url)
     app.state.documents = DocumentStore(app.state.engine)
     app.state.career = CareerStore(app.state.engine)
+    app.state.matching = JobMatchService(MatchStore(app.state.engine), app.state.career)
     app.state.generation = Generation(app.state.documents, app.state.career)
     app.state.workspace = LocalWorkspace(app.state.engine)
     app.state.profiles = ProfileService(PersonalStore(app.state.engine))
@@ -100,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         PublicSearchCache(SQLiteSearchIndex(app.state.engine, load_policy()), app.state.engine),
         PersonalStore(app.state.engine),
         settings.secret_key.get_secret_value(),
+        matching=app.state.matching,
     )
     # Uvicorn request-line logs include magic-link query tokens. Disable them
     # even when the app is launched outside the provided no-access-log CLI.

@@ -345,6 +345,15 @@ writing_settings = table(
     text("key_ciphertext"),
 )
 
+job_matches = table(
+    "job_matches",
+    user_id(primary=True),
+    Column("job_id", Integer, ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
+    text("fingerprint", required=True),
+    text("result_json", required=True),
+    text("computed_at", required=True),
+)
+
 application_drafts = table(
     "application_drafts",
     pk(),
