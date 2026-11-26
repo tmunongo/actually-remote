@@ -1,11 +1,15 @@
 {#def viewer, job, query, standalone=False, missing=False #}
 <section id="detail-panel" class="detail-panel" aria-label="Selected job" tabindex="-1">
   {% if job %}
-    <p class="eyebrow">{{ job.company }}</p>
-    <h2>{{ job.title }}</h2><p>{{ job.location }} · {{ job.workplace | capitalize }}</p>
-    <p class="detail-salary">{{ job.salary }}</p>
-    {% if job.apply_url %}<p><a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">Apply on employer’s site <span class="sr-only">(opens a new tab)</span> ↗</a></p>{% endif %}
-    <form action="/jobs/{{ job.id }}/application" method="post"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><button>Generate application</button></form>
+    <header class="detail-heading"><p class="eyebrow">{{ job.company }}</p><h2>{{ job.title }}</h2></header>
+    <dl class="detail-facts">
+      <div><dt>Location</dt><dd>{{ job.location }} · {{ job.workplace | capitalize }}</dd></div>
+      <div><dt>Compensation</dt><dd class="detail-salary">{{ job.salary }}</dd></div>
+    </dl>
+    <div class="detail-actions">
+      {% if job.apply_url %}<a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">Apply on employer’s site <span class="sr-only">(opens a new tab)</span></a>{% endif %}
+      <form action="/jobs/{{ job.id }}/application" method="post"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><button class="secondary">Generate application</button></form>
+    </div>
     <Evidence job={{ job }} />
     {% if viewer.signed_in %}
     <form class="detail-state" method="post" action="{{ job.state_url }}" hx-post="{{ job.state_url }}" hx-target="{{ '#detail-panel' if standalone else '#workspace' }}" hx-swap="outerHTML">
@@ -21,5 +25,5 @@
     <section class="company-summary"><h3>Company</h3><p>{{ job.company }}</p>{% if job.website %}<a href="{{ job.website }}" target="_blank" rel="noopener noreferrer">Company website <span class="sr-only">(opens a new tab)</span></a>{% endif %}</section>
     <p class="help">Last verified <time datetime="{{ job.verified }}">{{ job.verified_label }}</time></p>
     {% if not standalone %}<a href="{{ job.detail_url }}">Open full job page</a>{% endif %}
-  {% else %}<div class="detail-placeholder"><p class="eyebrow">Read before applying</p><h2>{{ 'Job no longer available' if missing else 'Choose a role' }}</h2><p>{{ 'The listing may have closed or been removed. Select another current job.' if missing else 'Select a job to read its requirements, location scope and original employer posting.' }}</p></div>{% endif %}
+  {% else %}<div class="detail-placeholder"><p class="eyebrow">The details</p><h2>{{ 'Job no longer available' if missing else 'Choose a role' }}</h2><p>{{ 'The listing may have closed or been removed. Select another current job.' if missing else 'Open a listing to review its requirements, location limits and eligibility evidence.' }}</p>{% if not missing %}<p class="detail-keyboard-hint"><kbd>j</kbd> <kbd>k</kbd> to move through jobs<br><kbd>Enter</kbd> to open a listing</p>{% endif %}</div>{% endif %}
 </section>

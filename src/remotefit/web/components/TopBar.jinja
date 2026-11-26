@@ -1,14 +1,24 @@
 {#def viewer #}
 <header class="topbar">
-  <a class="wordmark" href="/">Actually Remote<span class="wordmark-period">.</span></a>
-  <form id="global-search" class="global-search" action="/" method="get" role="search"{% if viewer.enhanced_search %} hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, input changed delay:250ms, search" hx-sync="this:replace"{% endif %}>
-    <label class="sr-only" for="search">Search job titles, companies and descriptions</label>
-    <input id="search" name="q" type="search" value="{{ viewer.search_query }}" placeholder="Search roles, companies, keywords" maxlength="120" autocomplete="off">
-    <div id="search-hidden">{% for name, value in viewer.search_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}</div>
-    <button class="search-submit">Search</button>
-  </form>
-  <a class="audience-chip" href="{{ '/profile' if viewer.signed_in else '/#country-picker' }}">{{ viewer.audience_text }} <span>· edit</span></a>
-  <nav aria-label="Workspace">
-    <a href="/">Jobs</a><a href="/applications">Applications</a><a href="/career">Career</a><a href="/settings">Settings</a>
-  </nav>
+  <div class="masthead">
+    <a class="wordmark" href="/">Actually Remote<span class="wordmark-period">.</span></a>
+    <span class="workspace-label">Your local workspace</span>
+    <nav aria-label="Workspace">
+      {% for section, href, label in [('jobs','/','Jobs'),('applications','/applications','Applications'),('career','/career','Career'),('settings','/settings','Settings')] %}
+      <a href="{{ href }}"{% if viewer.active_section == section %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  <div class="searchbar">
+    <form id="global-search" class="global-search" action="/" method="get" role="search"{% if viewer.enhanced_search %} hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, input changed delay:250ms, search" hx-sync="this:replace"{% endif %}>
+      <div class="search-field">
+        <label class="sr-only" for="search">Search job titles, companies and descriptions</label>
+        <input id="search" name="q" type="search" value="{{ viewer.search_query }}" placeholder="Search roles, companies, keywords" maxlength="120" autocomplete="off">
+        <kbd class="search-key" aria-hidden="true">/</kbd>
+      </div>
+      <div id="search-hidden">{% for name, value in viewer.search_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}</div>
+      <button class="search-submit">Search jobs</button>
+    </form>
+    <a class="audience-chip" href="{{ '/profile' if viewer.signed_in else '/#country-picker' }}"><span class="audience-label">Your location</span><span>{{ viewer.audience_text }}</span><span class="audience-edit">Edit</span></a>
+  </div>
 </header>

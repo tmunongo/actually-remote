@@ -1,16 +1,45 @@
 @layer tokens {
   :root {
     color-scheme: light dark;
-    --paper: #f7f8fa; --surface: #eef0f3; --ink: #20252d; --muted: #626b79;
-    --rule: #dfe3e9; --control-border: #8e97a5; --accent: #17595a; --on-accent: #fff;
-    --vermilion: #a23725; --confirmed: #2f6a46; --likely: #566b36; --unclear: #626b79; --restricted: #9e3d2d;
-    --sans: "IBM Plex Sans", system-ui, sans-serif; --serif: "IBM Plex Serif", Georgia, serif;
+    --canvas: #f2f5f3;
+    --paper: #ffffff;
+    --surface: #eaf0ed;
+    --rail: #f5f7f6;
+    --ink: #23332d;
+    --muted: #5d6d65;
+    --rule: #d8e1dc;
+    --control-border: #7b8d83;
+    --accent: #205e4d;
+    --on-accent: #ffffff;
+    --selection: #e6f0ea;
+    --vermilion: #a34632;
+    --confirmed: #296342;
+    --likely: #3f6653;
+    --unclear: #5d6d65;
+    --restricted: #a03e31;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    --serif: "IBM Plex Serif", Georgia, serif;
+    --radius: .25rem;
+    --shell-height: calc(8.5rem + 1px);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --paper: #20252d; --surface: #25231e; --ink: #f7f8fa; --muted: #c2baaa;
-      --rule: #665f51; --control-border: #9b917d; --accent: #80b9ad; --on-accent: #20252d;
-      --vermilion: #f0a08b; --confirmed: #9ec49f; --likely: #c4ce93; --unclear: #c2baaa; --restricted: #f0a08b;
+      --canvas: #17201c;
+      --paper: #1c2722;
+      --surface: #29382f;
+      --rail: #1a241f;
+      --ink: #e6eee8;
+      --muted: #a8b9ae;
+      --rule: #3c5043;
+      --control-border: #7c9484;
+      --accent: #9bceba;
+      --on-accent: #17271e;
+      --selection: #2a3d31;
+      --vermilion: #e8a58d;
+      --confirmed: #a0d0ad;
+      --likely: #b5caaa;
+      --unclear: #a8b9ae;
+      --restricted: #f0a895;
     }
   }
 }

@@ -38,9 +38,15 @@ class Renderer:
                 values["refresh"] = status
         search = values["browse"].query if "browse" in values else values.get("query")
         audience = get_audience(request)
+        section = request.url.path.split("/")[1]
         viewer = ViewerView(
             signed_in=True,
             enhanced_search="browse" in values,
+            active_section="jobs"
+            if section in {"", "jobs"}
+            else "settings"
+            if section == "profile"
+            else section,
             country=audience.resident_country if audience else None,
             search_query=search.q if search else "",
             search_fields=search.pairs(exclude=frozenset({"q", "cursor", "selected"}))
