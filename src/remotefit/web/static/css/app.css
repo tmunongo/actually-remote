@@ -179,3 +179,8 @@
   .application-progress { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
   .application-progress .button-link, .application-progress button { font-size: .875rem; }
 }
+@layer components {
+  .match-loading { display: none; }
+  .htmx-request .match-ready { display: none; }
+  .htmx-request .match-loading { display: inline; }
+}
