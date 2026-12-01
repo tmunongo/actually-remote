@@ -208,6 +208,33 @@ def test_generation_status_replaces_old_errors_on_page_and_poll(local, status):
         assert len(store.runs(owner, draft)) == 3
 
 
+@pytest.mark.parametrize("suffix", ["", "/generation-status"])
+def test_ready_run_reports_its_saved_revision_when_generation_finishes_during_request(
+    local, monkeypatch, suffix
+):
+    app, owner, draft = local
+    store = app.state.documents
+    read_runs = store.runs
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        run = store.begin_run(owner, draft, 1, "generate", {})
+
+        def finish_then_read_runs(owner_id, draft_id):
+            number = store.save(
+                owner_id, draft_id, 1, "# Generated résumé", "", "A4", kind="generate"
+            )
+            store.update_run(run, "ready", candidate=number)
+            return read_runs(owner_id, draft_id)
+
+        monkeypatch.setattr(store, "runs", finish_then_read_runs)
+        response = client.get(f"/applications/{draft}{suffix}")
+        assert response.status_code == 200
+        tree = LexborHTMLParser(response.text)
+        assert tree.css_first('#generation-status[data-running="false"][data-current-revision="2"]')
+        if not suffix:
+            resume = tree.css_first("#resume-markdown")
+            assert resume is not None and resume.text() == "# Generated résumé"
+
+
 def test_native_editor_exports_matching_revision_and_explicit_overflow(local):
     app, owner, draft = local
     with TestClient(app, base_url="http://localhost:8000") as client:

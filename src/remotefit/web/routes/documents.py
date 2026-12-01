@@ -24,6 +24,14 @@ def draft_for(request: Request, draft_id: int):
         raise HTTPException(404, "Application not found") from None
 
 
+def runs_for(request: Request, draft_id: int):
+    # Read status before the draft so a completed run includes its saved revision.
+    try:
+        return request.app.state.documents.runs(owner(request), draft_id)
+    except LookupError:
+        raise HTTPException(404, "Application not found") from None
+
+
 @router.get("/applications")
 def applications(request: Request):
     return request.app.state.renderer.response(
@@ -113,7 +121,7 @@ async def job_application(request: Request, job_id: int):
 
 @router.get("/applications/{draft_id}")
 def editor(request: Request, draft_id: int, revision: int | None = None):
-    draft = draft_for(request, draft_id)
+    runs = runs_for(request, draft_id)
     try:
         document = request.app.state.documents.revision(owner(request), draft_id, revision)
     except LookupError:
@@ -124,8 +132,8 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         pages, page_fill = layout.pages, layout.page_fill[0]
     except ValueError as exc:
         pages, page_fill, error = None, None, str(exc)
-    refreshed = request.app.state.documents.get(owner(request), draft_id)
-    if revision is None and refreshed["current_revision"] != document["number"]:
+    draft = draft_for(request, draft_id)
+    if revision is None and draft["current_revision"] != document["number"]:
         return RedirectResponse(f"/applications/{draft_id}", status_code=303)
     return request.app.state.renderer.response(
         request,
@@ -139,7 +147,7 @@ def editor(request: Request, draft_id: int, revision: int | None = None):
         page_fill=page_fill,
         underfilled=pages == 1 and (page_fill or 0) < MIN_PAGE_FILL,
         error=error,
-        runs=request.app.state.documents.runs(owner(request), draft_id),
+        runs=runs,
         sources=json.loads(document["sources_json"]),
         comparison="\n".join(
             line
@@ -324,12 +332,12 @@ async def generate_documents(request: Request, draft_id: int):
 
 @router.get("/applications/{draft_id}/generation-status")
 def generation_status(request: Request, draft_id: int):
-    draft = draft_for(request, draft_id)
+    runs = runs_for(request, draft_id)
     return request.app.state.renderer.response(
         request,
         "GenerationStatus",
-        draft=draft,
-        runs=request.app.state.documents.runs(owner(request), draft_id),
+        draft=draft_for(request, draft_id),
+        runs=runs,
     )
 
 
