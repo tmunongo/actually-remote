@@ -306,6 +306,21 @@ def test_reparse_does_not_depend_on_network_cooldown(catalog):
 
 
 @respx.mock
+def test_forced_refetch_retries_deferred_boards_without_cached_validators(catalog):
+    route = respx.get(URL).respond(200, json=PAYLOAD, headers={"ETag": '"before"'})
+    assert run(catalog)["seen"] == 3
+    route.respond(404)
+    assert run(catalog)["errors"]
+    assert run(catalog)["boards"] == 0
+    route.respond(200, json=PAYLOAD, headers={"ETag": '"after"'})
+    assert asyncio.run(ingest(catalog, force=True))["seen"] == 3
+    assert "If-None-Match" not in route.calls.last.request.headers
+    route.respond(304)
+    assert run(catalog)["seen"] == 3
+    assert route.calls.last.request.headers["If-None-Match"] == '"after"'
+
+
+@respx.mock
 def test_zimbabwe_remote_search_includes_greenhouse_location_variants(catalog):
     from remotefit.domain.audience import Audience
     from remotefit.domain.search import SearchParams

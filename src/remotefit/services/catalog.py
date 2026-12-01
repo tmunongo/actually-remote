@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from remotefit.domain.audience import Audience
 from remotefit.domain.eligibility import LABELS, Assessment, EligibilityScope, verdict
 from remotefit.domain.matching import JobMatchView
-from remotefit.domain.search import SearchParams
+from remotefit.domain.search import MAX_CURSOR_LENGTH, SearchParams, position_digest
 from remotefit.services.eligibility_config import load_policy
 from remotefit.services.matching import JobMatchService
 from remotefit.services.profiles import COUNTRIES
@@ -228,11 +228,22 @@ class CatalogService:
                 or data["id"] < 1
             ):
                 raise ValueError("Cursor belongs to a different search")
-            if query.sort == "newest":
-                datetime.fromisoformat(data["value"])
-            elif not isinstance(data["value"], (int, float)) or not math.isfinite(data["value"]):
+            if isinstance(data.get("lookup"), str):
+                return data
+            value = data["value"]
+            key = query.sort_key
+            if key == "newest":
+                datetime.fromisoformat(value)
+            elif key in {"title", "company", "location", "workplace", "status", "scope"}:
+                if value is not None and not isinstance(value, str):
+                    raise ValueError("Invalid text cursor")
+            elif not (key == "pay" and value is None) and (
+                not isinstance(value, (int, float)) or not math.isfinite(value)
+            ):
                 raise ValueError("Invalid cursor value")
-            if query.sort == "eligibility" and (
+            if key == "pay" and data["group"] is not None and not isinstance(data["group"], str):
+                raise ValueError("Invalid pay group")
+            if key == "eligibility" and (
                 not isinstance(data["date"], str) or not 1 <= len(data["date"]) <= 128
             ):
                 raise ValueError("Invalid cursor date")
@@ -417,7 +428,9 @@ class CatalogService:
                     else ""
                 }
                 if name == "currency":
-                    changes |= {"min_salary": None, "sort": "newest"}
+                    changes["min_salary"] = None
+                    if query.sort == "salary":
+                        changes["sort"] = "newest"
                 if name == "source":
                     value = SOURCE_NAMES.get(value, value)
                 chips.append(
@@ -436,14 +449,17 @@ class CatalogService:
         next_url = ""
         if result["more"]:
             last = result["rows"][-1]
+            anchor = {"query": self._fingerprint(query, user_id, audience), "id": last["id"]}
             cursor = self.signer.dumps(
                 {
-                    "query": self._fingerprint(query, user_id, audience),
+                    **anchor,
                     "value": last["order_value"],
                     "date": last["order_date"],
-                    "id": last["id"],
+                    **({"group": last["order_group"]} if query.sort_key == "pay" else {}),
                 }
             )
+            if len(cursor) > MAX_CURSOR_LENGTH:
+                cursor = self.signer.dumps(anchor | {"lookup": position_digest(last)})
             next_url = query.url(cursor=cursor, selected=None)
         detail = (
             self.detail(query.selected, query, user_id=user_id, audience=audience)

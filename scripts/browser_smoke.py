@@ -107,6 +107,20 @@ def create_fixture_app():
     app = create_app(Settings())
     app.state.generation.writer = SyntheticWriter()
     app.state.matching.writer = SyntheticWriter()
+
+    async def refetch(*, force):
+        from remotefit.store.catalog import begin_run, finish_run
+
+        assert force
+        run_id = begin_run(app.state.engine, "all")
+        with app.state.engine.begin() as conn:
+            conn.execute(
+                jobs.update().where(jobs.c.id == 1).values(location_raw="Newly fetched location")
+            )
+        finish_run(app.state.engine, run_id, {"boards": 1})
+        return 0
+
+    app.state.refresh.fetch = refetch
     return app
 
 
@@ -174,6 +188,18 @@ def assert_browse_filters(page, base, browser):
     page.get_by_role("link", name=re.compile("Next 25 jobs")).click()
     expect(page.locator("[data-job-row]")).to_have_count(5)
     expect_stored_filters(page, {"q": ["Python"], "selected": [], "cursor": []})
+    page.locator("#sort-title").click()
+    expect(page.locator(".job-link").first).to_have_text("Python Engineer 1")
+    page.get_by_role("button", name="Refetch jobs").click()
+    expect(page.locator(".job-location").first).to_contain_text(
+        "Newly fetched location", timeout=10000
+    )
+    expect(page.locator("#sort-filter")).to_have_value("title")
+    expect(page).not_to_have_url(re.compile("cursor=|selected="))
+    page.locator("#sort-title").click()
+    expect(page.locator(".job-link").first).to_have_text("Python Engineer 9")
+    expect(page.locator("#sort-filter")).to_have_value("-title")
+    expect_stored_filters(page, {"q": ["Python"], "sort": ["-title"]})
     page.goto(base)
     expect(page.locator("[data-job-row]")).to_have_count(25)
     expect(page).not_to_have_url(re.compile("cursor=|selected="))
@@ -234,6 +260,9 @@ def assert_browse_filters(page, base, browser):
     expect(nojs.locator("#days-filter")).to_have_value("0")
     nojs.goto(base)
     expect(nojs.locator("[data-job-row]")).to_have_count(25)
+    nojs.set_viewport_size({"width": 390, "height": 844})
+    nojs.locator("#sort-title").click()
+    expect(nojs.locator(".job-link").first).to_have_text("Python Engineer 1")
     nojs_context.close()
 
 

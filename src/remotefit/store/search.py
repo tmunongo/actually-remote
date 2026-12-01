@@ -4,11 +4,23 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import REAL, Engine, Integer, and_, func, literal, or_, select, text, union_all
+from sqlalchemy import (
+    REAL,
+    Engine,
+    Integer,
+    and_,
+    case,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+    union_all,
+)
 
 from remotefit.domain.audience import Audience
 from remotefit.domain.eligibility import Policy
-from remotefit.domain.search import SearchParams
+from remotefit.domain.search import SearchParams, position_digest
 from remotefit.store.assessments import latest
 from remotefit.store.eligibility_sql import projection
 from remotefit.store.models import companies, jobs, metadata, user_job_state
@@ -129,9 +141,13 @@ class SQLiteSearchIndex:
             "role": jobs.c.role_family,
             "seniority": jobs.c.seniority,
             "status": state,
-            "rank": rank,
+            "relevance": rank,
             "salary": salary,
             "newest": func.coalesce(jobs.c.posted_at, jobs.c.first_seen_at),
+            "title": jobs.c.title.collate("NOCASE"),
+            "company": companies.c.name.collate("NOCASE"),
+            "location": func.nullif(func.trim(jobs.c.location_raw), "").collate("NOCASE"),
+            "pay": func.coalesce(jobs.c.salary_max, jobs.c.salary_min),
         }
         return source, filters, columns
 
@@ -147,7 +163,28 @@ class SQLiteSearchIndex:
         source, filters, columns = self._base(
             query, user_id, audience=audience, eligibility=eligibility
         )
-        order_value = columns["rank" if query.sort == "relevance" else query.sort]
+        key = query.sort_key
+        order_value = columns[key]
+        # Keep ORDER BY and the next-page comparison on exactly the same keys.
+        ordering = []
+        extra_columns = []
+        if key == "pay":
+            period = func.lower(func.trim(jobs.c.salary_period))
+            period = case(
+                (period.in_(ANNUAL), "year"),
+                (period.in_(("hour", "hourly", "per-hour", "1 hour")), "hour"),
+                (period.in_(("month", "monthly", "per-month", "1 month")), "month"),
+                else_=func.coalesce(period, ""),
+            )
+            currency = func.upper(func.coalesce(jobs.c.salary_currency, ""))
+            units = func.nullif(currency, "") + literal("/") + func.nullif(period, "")
+            group = case((order_value.is_not(None), units))
+            order_value = case((units.is_not(None), order_value))
+            ordering.append((group, True, "group"))
+            extra_columns.append(group.label("order_group"))
+        ordering.append((order_value, query.sort_ascending, "value"))
+        if key == "eligibility":
+            ordering.append((columns["newest"], False, "date"))
         state = user_job_state.c.status if user_id is not None else literal(None)
         statement = (
             select(
@@ -159,26 +196,32 @@ class SQLiteSearchIndex:
                 columns["probability"].label("eligibility_probability"),
                 order_value.label("order_value"),
                 columns["newest"].label("order_date"),
+                *extra_columns,
             )
             .select_from(source)
             .where(*filters)
         )
         if after:
-            comparison = (
-                order_value > after["value"]
-                if query.sort in {"relevance", "eligibility"}
-                else order_value < after["value"]
-            )
-            tie = jobs.c.id < after["id"]
-            if query.sort == "eligibility":
-                tie = or_(
-                    columns["newest"] < after["date"],
-                    and_(columns["newest"] == after["date"], tie),
-                )
-            statement = statement.where(or_(comparison, and_(order_value == after["value"], tie)))
+            if after.get("lookup"):
+                # A long title or location can exceed the signed URL's size budget.
+                with self.engine.connect() as conn:
+                    anchor = (
+                        conn.execute(statement.where(jobs.c.id == after["id"])).mappings().first()
+                    )
+                if anchor is None or position_digest(anchor) != after["lookup"]:
+                    raise ValueError("This listing has changed. Start from the first page.")
+                after = after | {name: anchor[f"order_{name}"] for _, _, name in ordering}
+            boundary = jobs.c.id < after["id"]
+            for column, ascending, name in reversed(ordering):
+                value = after[name]
+                if value is None:
+                    boundary = and_(column.is_(None), boundary)
+                else:
+                    beyond = column > value if ascending else column < value
+                    boundary = or_(beyond, column.is_(None), and_(column == value, boundary))
+            statement = statement.where(boundary)
         statement = statement.order_by(
-            order_value.asc() if query.sort in {"relevance", "eligibility"} else order_value.desc(),
-            *([columns["newest"].desc()] if query.sort == "eligibility" else []),
+            *((col.asc() if asc else col.desc()).nulls_last() for col, asc, _ in ordering),
             jobs.c.id.desc(),
         ).limit(PAGE_SIZE + 1)
         with self.engine.connect() as conn:

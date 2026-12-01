@@ -1,6 +1,9 @@
 """Validated, serializable search state. No infrastructure or user identity."""
 
-from typing import Literal, Self
+import hashlib
+import json
+from collections.abc import Mapping
+from typing import ClassVar, Literal, NamedTuple, Self
 from urllib.parse import urlencode
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -8,7 +11,38 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from remotefit.domain.eligibility import Label
 
 
+class SortColumn(NamedTuple):
+    key: str
+    label: str
+    forward: str = "A to Z"
+    reverse: str = "Z to A"
+
+
+COLUMN_GROUPS = (
+    (
+        SortColumn("title", "Role"),
+        SortColumn("company", "Company"),
+        SortColumn("eligibility", "Eligibility", "Best first", "Lowest first"),
+        SortColumn("scope", "Scope"),
+    ),
+    (SortColumn("location", "Location"), SortColumn("workplace", "Workplace")),
+    (
+        SortColumn("pay", "Pay", "High to low", "Low to high"),
+        SortColumn("newest", "Posted", "Newest first", "Oldest first"),
+        SortColumn("status", "Status"),
+    ),
+)
+COLUMN_KEYS = {column.key for group in COLUMN_GROUPS for column in group}
+MAX_CURSOR_LENGTH = 1024
+
+
+def position_digest(row: Mapping) -> str:
+    values = [row.get(key) for key in ("order_value", "order_group", "order_date")]
+    return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+
 class SearchParams(BaseModel):
+    column_groups: ClassVar = COLUMN_GROUPS
     q: str = Field(default="", max_length=120)
     role: list[str] = Field(default_factory=list, max_length=30)
     seniority: list[str] = Field(default_factory=list, max_length=30)
@@ -21,10 +55,19 @@ class SearchParams(BaseModel):
     currency: str = Field(default="", pattern=r"^([A-Z]{3})?$")
     days: Literal[0, 1, 7, 30, 90] = 0
     status: Literal["", "saved", "applied", "hidden"] = ""
-    sort: Literal["newest", "relevance", "salary", "eligibility"] = "newest"
-    cursor: str = Field(default="", max_length=1024)
+    sort: str = "newest"
+    cursor: str = Field(default="", max_length=MAX_CURSOR_LENGTH)
     selected: int | None = Field(default=None, ge=1)
     country: str = Field(default="", pattern=r"^([A-Z]{2})?$")
+
+    @property
+    def sort_key(self) -> str:
+        return self.sort.removeprefix("-")
+
+    @property
+    def sort_ascending(self) -> bool:
+        ascending = self.sort_key not in {"newest", "salary", "pay"}
+        return not ascending if self.sort.startswith("-") else ascending
 
     @field_validator("country", "currency", mode="before")
     @classmethod
@@ -38,6 +81,8 @@ class SearchParams(BaseModel):
 
     @model_validator(mode="after")
     def validate_filters(self) -> Self:
+        if self.sort_key not in COLUMN_KEYS and self.sort not in {"salary", "relevance"}:
+            raise ValueError("Choose a supported sort order")
         if any(not v or len(v) > 80 for v in self.role + self.seniority):
             raise ValueError("Role and seniority values must be 1–80 characters")
         if (self.min_salary is not None or self.sort == "salary") and not self.currency:

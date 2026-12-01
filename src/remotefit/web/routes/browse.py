@@ -104,8 +104,28 @@ def detail(request: Request, job_id: int):
 
 
 @router.get("/catalog/status")
-def catalog_status(request: Request):
-    return request.app.state.renderer.response(request, "RefreshStatus")
+def catalog_status(request: Request, watch: bool = False):
+    status = request.app.state.refresh.status()
+    busy = status["state"] in {"running", "busy"}
+    response = request.app.state.renderer.response(
+        request, "RefreshStatus", refresh=status, watch=watch and busy
+    )
+    if watch and not busy:
+        response.headers["HX-Trigger-After-Swap"] = "catalogRefetched"
+    return response
+
+
+@router.post("/catalog/refresh")
+async def refetch_catalog(request: Request, user: CurrentUser):
+    form = await request.form()
+    try:
+        query = parse_search(QueryParams(str(form.get("query_string", ""))))
+    except ValueError:
+        return problem(request, "Check your search parameters.", 422)
+    request.app.state.refresh.request_refetch()
+    if fragment(request):
+        return catalog_status(request, watch=True)
+    return RedirectResponse(query.url(), status_code=303)
 
 
 @router.post("/jobs/{job_id}/match")

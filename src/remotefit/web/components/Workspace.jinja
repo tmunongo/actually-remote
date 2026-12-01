@@ -25,12 +25,28 @@
     {% endif %}
     <header class="results-header">
       <div><p class="eyebrow">Direct from employer boards</p><h1>Remote jobs<span class="heading-period" aria-hidden="true">.</span></h1></div>
-      <p class="result-count" role="status" aria-live="polite">{{ "{:,}".format(browse.total) }} open jobs</p>
+      <p class="result-count" role="status" aria-live="polite" hx-get="{{ browse.query.url() }}" hx-trigger="catalogRefetched from:body" hx-target=".results" hx-select=".results" hx-select-oob="#filters" hx-swap="outerHTML">{{ "{:,}".format(browse.total) }} open jobs</p>
     </header>
-    <RefreshStatus refresh={{ browse.refresh }} />
+    <form method="post" action="/catalog/refresh" hx-post="/catalog/refresh" hx-target="#catalog-refresh" hx-swap="outerHTML" hx-sync="this:replace">
+      <input type="hidden" name="query_string" value="{{ browse.query_string }}">
+      <RefreshStatus refresh={{ browse.refresh }} viewer={{ viewer }} />
+    </form>
     {% if browse.chips %}<ul class="filter-chips" aria-label="Active filters">{% for chip in browse.chips %}<li><a href="{{ chip.url }}" hx-get="{{ chip.url }}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">{{ chip.label }} <span aria-hidden="true">×</span><span class="sr-only"> — remove filter</span></a></li>{% endfor %}</ul>{% endif %}
     {% if browse.rows %}
-    <div class="ledger-head" aria-hidden="true"><span>Role &amp; eligibility</span><span>Location as posted</span><span>Pay &amp; posted</span></div>
+    <nav class="ledger-head" aria-label="Sort jobs" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">
+      {% for group in browse.query.column_groups %}<div class="sort-group">
+        {% for column in group if (column.key != 'scope' or not viewer.country) and (column.key != 'eligibility' or viewer.country) and (column.key != 'status' or viewer.signed_in) %}
+          {% set active = browse.query.sort_key == column.key %}
+          {% set reverse = browse.query.sort == column.key %}
+          {% set url = browse.query.reset_cursor(sort=('-' if reverse else '') ~ column.key) %}
+          {% set action = 'Sort by ' ~ column.label ~ ', ' ~ (column.reverse if reverse else column.forward) ~ (' within each currency and pay period' if column.key == 'pay' else '') %}
+          <a id="sort-{{ column.key }}" href="{{ url }}" hx-get="{{ url }}" title="{{ action }}"{% if active %} aria-current="true"{% endif %}>
+            {{ column.label }}{% if active %} <span aria-hidden="true">{{ '↑' if browse.query.sort_ascending else '↓' }}</span>{% endif %}
+            <span class="sr-only">{% if active %}, currently {{ column.forward if reverse else column.reverse }}{% endif %}. {{ action }}</span>
+          </a>
+        {% endfor %}
+      </div>{% endfor %}
+    </nav>
     <ol class="job-ledger" aria-label="Open jobs">
       {% for job in browse.rows %}<JobRow viewer={{ viewer }} job={{ job }} query={{ browse.query }} />{% endfor %}
     </ol>

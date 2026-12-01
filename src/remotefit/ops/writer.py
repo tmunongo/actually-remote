@@ -10,6 +10,10 @@ from typing import Any, Concatenate
 from sqlalchemy import Engine
 
 
+class CatalogBusy(ValueError):
+    pass
+
+
 @contextmanager
 def writer_lock(engine: Engine):
     path = engine.url.database
@@ -21,11 +25,19 @@ def writer_lock(engine: Engine):
         try:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError("Catalog ingestion is busy; retry after the current run") from None
+            raise CatalogBusy("Catalog ingestion is busy; retry after the current run") from None
         try:
             yield
         finally:
             fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def writer_busy(engine: Engine) -> bool:
+    try:
+        with writer_lock(engine):
+            return False
+    except CatalogBusy:
+        return True
 
 
 def exclusive_catalog[**P, T](

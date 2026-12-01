@@ -89,7 +89,8 @@ def test_disabling_automatic_refresh_keeps_web_fixture_offline(refresh, monkeypa
     fetch.assert_not_called()
 
 
-def test_child_uses_configured_database_and_is_terminated_on_shutdown(refresh, monkeypatch):
+@pytest.mark.parametrize("force", [False, True])
+def test_child_uses_configured_database_and_is_terminated_on_shutdown(refresh, monkeypatch, force):
     class Process:
         returncode = None
 
@@ -110,14 +111,34 @@ def test_child_uses_configured_database_and_is_terminated_on_shutdown(refresh, m
         process = Process()
         spawn = AsyncMock(return_value=process)
         monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
-        task = asyncio.create_task(refresh.fetch())
+        task = asyncio.create_task(refresh.fetch(force=force))
         await process.started.wait()
-        assert spawn.call_args.args[-1] == "ingest"
+        assert spawn.call_args.args[3:] == (("ingest", "--force") if force else ("ingest",))
         assert spawn.call_args.kwargs["env"]["DATABASE_URL"] == refresh.settings.database_url
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
         assert process.returncode == -15
+
+    asyncio.run(scenario())
+
+
+def test_force_respects_external_writer_and_can_retry_a_failed_launch(refresh, monkeypatch):
+    from remotefit.ops.writer import writer_lock
+
+    async def scenario():
+        fetch = AsyncMock(side_effect=[OSError(), 0])
+        monkeypatch.setattr(refresh, "fetch", fetch)
+        with writer_lock(refresh.engine):
+            refresh.request_refetch()
+            assert refresh.status()["state"] == "busy"
+            fetch.assert_not_called()
+        refresh.request_refetch()
+        assert refresh.task is not None and await refresh.task == 1
+        assert refresh.status()["state"] == "start_failed"
+        refresh.request_refetch()
+        assert await refresh.task == 0
+        assert fetch.await_count == 2
 
     asyncio.run(scenario())
 

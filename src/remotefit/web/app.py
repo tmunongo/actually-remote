@@ -49,9 +49,7 @@ class NoAccessLog(logging.Filter):
 async def lifespan(app: FastAPI):
     app.state.documents.recover_runs()
     refresh = (
-        asyncio.create_task(CatalogRefresh(app.state.engine, app.state.settings).run())
-        if app.state.settings.auto_ingest
-        else None
+        asyncio.create_task(app.state.refresh.run()) if app.state.settings.auto_ingest else None
     )
     try:
         yield
@@ -66,6 +64,7 @@ async def lifespan(app: FastAPI):
                     "catalog_refresh_task_failed", extra={"error_type": type(exc).__name__}
                 )
         try:
+            await app.state.refresh.close()
             await app.state.generation.close()
         finally:
             app.state.engine.dispose()
@@ -84,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = build_engine(settings.database_url)
+    app.state.refresh = CatalogRefresh(app.state.engine, settings)
     app.state.documents = DocumentStore(app.state.engine)
     app.state.career = CareerStore(app.state.engine)
     app.state.matching = JobMatchService(MatchStore(app.state.engine), app.state.career)

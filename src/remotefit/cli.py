@@ -40,6 +40,9 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
 def ingest_command(
     source: str | None = None,
     seeds: Path = Path("config/seeds/companies.csv"),
+    force: bool = typer.Option(
+        False, "--force", help="Retry deferred boards and fetch fresh snapshots."
+    ),
 ) -> None:
     """Seed companies and refresh job boards and the monthly Hacker News hiring thread."""
     from remotefit.ingest.pipeline import ingest
@@ -55,6 +58,7 @@ def ingest_command(
             ingest(
                 engine,
                 source=source,
+                force=force,
                 user_agent=f"ActuallyRemote/0.1 (+{settings.base_url.rstrip('/')}/contact)",
             )
         )

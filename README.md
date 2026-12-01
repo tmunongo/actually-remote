@@ -31,14 +31,21 @@ progress and unavailable boards. Reload the search results to see newly fetched
 jobs. Failed or partial fetches retry after 15 minutes; existing listings remain
 available. Jobs disappear only after two complete successful fetches omit them.
 
+Select a column heading to sort all matching jobs. Select it again to reverse the
+order. Pay groups listings by currency and pay period, then sorts by the top of
+the posted range. Jobs without comparable pay appear last.
+
 Applied search text, filters and sort order are remembered in this browser's local
 storage and restored when you return to Jobs. Explicit search URLs take precedence.
 Removing a filter or resetting to remote jobs also updates the remembered filters.
 
-To refresh the catalogue immediately:
+Choose **Refetch jobs** on the Jobs page to fetch fresh listings from all sources.
+It works with automatic refresh turned off and retries boards in the local cooldown.
+The list updates when the fetch finishes, using your current filters and sort.
+You can also force a fresh fetch from the command line.
 
 ```sh
-uv run remotefit ingest
+uv run remotefit ingest --force
 ```
 
 Set `INGEST_INTERVAL_HOURS` (6–12, default 8) to change the interval. Set

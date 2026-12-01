@@ -14,7 +14,9 @@ from pathlib import Path
 
 from sqlalchemy import Engine, select
 
+from remotefit.ops.writer import writer_busy
 from remotefit.settings import Settings
+from remotefit.store.catalog import latest_refresh
 from remotefit.store.models import fetch_runs
 
 logger = logging.getLogger("remotefit.refresh")
@@ -24,6 +26,62 @@ INGEST_TIMEOUT_SECONDS = 30 * 60
 class CatalogRefresh:
     def __init__(self, engine: Engine, settings: Settings):
         self.engine, self.settings = engine, settings
+        self.task: asyncio.Task[int] | None = None
+        self.started_at = ""
+        self.busy_elsewhere = False
+        self.manual_requested = False
+
+    @property
+    def running(self) -> bool:
+        return self.task is not None and not self.task.done()
+
+    def start(self, *, force: bool = False) -> asyncio.Task[int]:
+        if self.task is None or self.task.done():
+            self.started_at = datetime.now(UTC).isoformat()
+            self.manual_requested = force
+            self.task = asyncio.create_task(self._refetch() if force else self.fetch())
+        return self.task
+
+    def request_refetch(self) -> None:
+        self.manual_requested = True
+        if not self.running:
+            self.busy_elsewhere = writer_busy(self.engine)
+            if not self.busy_elsewhere:
+                self.start(force=True)
+
+    async def _refetch(self) -> int:
+        try:
+            return await self.fetch(force=True)
+        except Exception as exc:
+            logger.error("manual_refresh_failed", extra={"error_type": type(exc).__name__})
+            return 1
+
+    def status(self) -> dict:
+        status = latest_refresh(self.engine)
+        task = self.task
+        if task is not None and not task.done():
+            status["state"] = "running"
+        elif self.busy_elsewhere or status["state"] == "running":
+            if writer_busy(self.engine):
+                if status["state"] != "running":
+                    status["state"] = "busy"
+            else:
+                self.busy_elsewhere = False
+                if status["state"] == "running":
+                    status["state"] = "interrupted"
+        elif task is not None and status["checked_at"] < self.started_at:
+            if task.cancelled() or task.exception() or task.result():
+                status["state"] = "start_failed"
+        return status | {
+            "automatic": self.settings.auto_ingest,
+            "interval": self.settings.ingest_interval_hours,
+            "manual": self.manual_requested and (self.running or self.busy_elsewhere),
+        }
+
+    async def close(self) -> None:
+        if self.task is not None and not self.task.done():
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
 
     def due_in(self) -> float:
         """Keep the refresh cadence across restarts; interrupted runs are due now."""
@@ -47,13 +105,18 @@ class CatalogRefresh:
             - (datetime.now(UTC) - datetime.fromisoformat(run["finished_at"])).total_seconds(),
         )
 
-    async def fetch(self) -> int:
+    async def fetch(self, *, force: bool = False) -> int:
         environment = os.environ | {
             "DATABASE_URL": self.settings.database_url,
             "BASE_URL": self.settings.base_url,
         }
         process = await asyncio.create_subprocess_exec(
-            sys.executable, "-m", "remotefit.cli", "ingest", env=environment
+            sys.executable,
+            "-m",
+            "remotefit.cli",
+            "ingest",
+            *(["--force"] if force else []),
+            env=environment,
         )
         try:
             return await asyncio.wait_for(process.wait(), timeout=INGEST_TIMEOUT_SECONDS)
@@ -85,7 +148,10 @@ class CatalogRefresh:
             while True:
                 await asyncio.sleep(delay)
                 try:
-                    code = await self.fetch()
+                    if delay and not once and (remaining := self.due_in()) > 0:
+                        delay = remaining
+                        continue
+                    code = await self.start()
                     if code:
                         if once:
                             raise RuntimeError(f"Ingestion exited with status {code}")

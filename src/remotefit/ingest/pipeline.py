@@ -46,7 +46,9 @@ class Fetcher:
         self.client = client
         self.limits: dict[str, asyncio.Semaphore] = defaultdict(lambda: asyncio.Semaphore(2))
 
-    async def fetch(self, board: Board) -> tuple[bytes | None, dict[str, str]]:
+    async def fetch(
+        self, board: Board, *, force: bool = False
+    ) -> tuple[bytes | None, dict[str, str]]:
         url = ADAPTERS[board.ats].endpoint(board)
         if board.ats == "hn":
             # A thread or profile validator says nothing about edits to its comments.
@@ -64,7 +66,7 @@ class Fetcher:
             comments = await fetch_thread(url, get_json)
             return json.dumps(comments).encode(), {}
         headers = None
-        if board.snapshot_ids is not None:
+        if not force and board.snapshot_ids is not None:
             headers = {}
             if board.etag:
                 headers["If-None-Match"] = board.etag
@@ -125,6 +127,7 @@ async def ingest(
     engine: Engine,
     *,
     source: str | None = None,
+    force: bool = False,
     missing_threshold: int = 2,
     user_agent: str = "ActuallyRemote/0.1 (+http://localhost:8000/contact; development)",
     client: httpx.AsyncClient | None = None,
@@ -145,11 +148,11 @@ async def ingest(
     fetcher = Fetcher(client)
     completed = False
     try:
-        requested = catalog.boards(engine, source)
+        requested = catalog.boards(engine, source, due_only=not force)
 
         async def fetch_one(board: Board) -> Snapshot | None:
             try:
-                payload, headers = await fetcher.fetch(board)
+                payload, headers = await fetcher.fetch(board, force=force)
                 if payload is None:
                     return Snapshot(board, None)
                 catalog.record_board_raw(engine, board, payload)

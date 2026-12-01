@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -230,6 +231,87 @@ def test_search_filter_combinations_scope_and_url_state(site):
     assert tree.css_first('option[value="hybrid"][selected]') is not None
     assert tree.css_first('input[name="role"][value="data"][checked]') is not None
     assert "UTC+2" in response.text and "Confirmed 97%" not in response.text
+
+
+@pytest.mark.parametrize(
+    "column,forward,reverse",
+    [
+        ("title", [3, 2, 1], [1, 2, 3]),
+        ("company", [3, 1, 2], [2, 3, 1]),
+        ("eligibility", [2, 1, 3], [1, 3, 2]),
+        ("scope", [3, 1, 2], [2, 3, 1]),
+        ("location", [1, 2, 3], [2, 1, 3]),
+        ("workplace", [3, 2, 1], [2, 1, 3]),
+        ("pay", [1, 2, 3], [2, 1, 3]),
+        ("newest", [1, 2, 3], [3, 2, 1]),
+        ("status", [2, 1, 3], [1, 2, 3]),
+    ],
+)
+def test_column_links_toggle_filtered_results_across_pages(
+    site, monkeypatch, column, forward, reverse
+):
+    app, client = site
+    monkeypatch.setattr("remotefit.store.search.PAGE_SIZE", 1)
+    owner = app.state.workspace.owner().id
+    app.state.catalog.set_state(owner, 1, "saved", None)
+    app.state.catalog.set_state(owner, 2, "applied", None)
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            companies.insert().values(id=3, name="Zenith", slug="zenith", first_seen_at="now")
+        )
+        conn.execute(update(jobs).where(jobs.c.id.in_([1, 2, 3])).values(source="example"))
+        conn.execute(update(jobs).where(jobs.c.id == 3).values(location_raw=None))
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.id == 2)
+            .values(
+                company_id=3,
+                salary_currency="USD",
+                salary_period="annual",
+                title="product designer",
+            )
+        )
+    url = "/?source=example&workplace=any&sort=relevance&q=Python"
+    if column != "scope":
+        url += "&country=ZW"
+    page = client.get(url)
+    for expected in (forward, reverse):
+        link = LexborHTMLParser(page.text).css_first(f"#sort-{column}")
+        assert link is not None
+        href = link.attributes["href"]
+        assert href and "cursor=" not in href and "source=example" in href
+        page = client.get(href)
+        actual = ids(page)
+        active = LexborHTMLParser(page.text).css_first(f'#sort-{column}[aria-current="true"]')
+        assert active is not None
+        while next_link := LexborHTMLParser(page.text).css_first('.pagination a[href*="cursor="]'):
+            page = client.get(next_link.attributes["href"] or "")
+            actual.extend(ids(page))
+        assert actual == expected
+
+
+def test_pay_column_groups_currency_and_period_before_amount(site):
+    _, client = site
+    # EUR/year, GBP/year, USD/hour, USD/year, then undisclosed pay.
+    assert ids(client.get("/?sort=pay")) == [8, 2, 7, 1, 10]
+
+
+def test_long_location_keeps_page_url_short_and_detects_an_edited_anchor(site, monkeypatch):
+    app, client = site
+    monkeypatch.setattr("remotefit.store.search.PAGE_SIZE", 1)
+    location = "Amsterdam " + hashlib.shake_256(b"location").hexdigest(1600)
+    with app.state.engine.begin() as conn:
+        conn.execute(update(jobs).where(jobs.c.id == 2).values(location_raw=location))
+    page = client.get("/?source=lever&sort=location")
+    assert ids(page) == [2]
+    link = LexborHTMLParser(page.text).css_first('.pagination a[href*="cursor="]')
+    assert link is not None
+    next_url = link.attributes["href"]
+    assert next_url and len(next_url) < 1024
+    assert ids(client.get(next_url)) == [10]
+    with app.state.engine.begin() as conn:
+        conn.execute(update(jobs).where(jobs.c.id == 2).values(location_raw="Zurich"))
+    assert client.get(next_url).status_code == 422
 
 
 def test_initial_browse_renders_profile_defaults_for_local_filter_restore(site):
@@ -655,6 +737,7 @@ def test_eligibility_ties_use_posting_recency_across_pages(site):
 
 
 def test_catalog_refresh_status_shows_partial_fetches_and_updates(site):
+    from remotefit.ops.writer import writer_lock
     from remotefit.store.models import fetch_runs
 
     app, client = site
@@ -675,10 +758,49 @@ def test_catalog_refresh_status_shows_partial_fetches_and_updates(site):
     assert 'hx-get="/catalog/status"' in page
     with app.state.engine.begin() as conn:
         conn.execute(fetch_runs.insert().values(source="all", status="running"))
-    status = client.get("/catalog/status")
+    with writer_lock(app.state.engine):
+        status = client.get("/catalog/status")
     assert status.status_code == 200
     assert "Checking employer boards" in status.text
     assert 'hx-trigger="every 15s"' in status.text
+    assert "interrupted" in client.get("/catalog/status").text
+
+
+def test_manual_refetch_works_with_timer_off_and_coalesces_requests(site, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    app, client = site
+    release = asyncio.Event()
+
+    async def fetch(*, force):
+        assert force
+        await release.wait()
+        return 0
+
+    probe = AsyncMock(side_effect=fetch)
+    monkeypatch.setattr(app.state.refresh, "fetch", probe)
+    form = LexborHTMLParser(client.get("/?q=Python&sort=-title").text).css_first(
+        'form[action="/catalog/refresh"]'
+    )
+    assert form is not None and "Refetch jobs" in form.text()
+    data = {node.attributes["name"]: node.attributes["value"] for node in form.css("input")}
+    assert client.post("/catalog/refresh", data=data).status_code == 403
+    probe.assert_not_called()
+    headers = ORIGIN | {"HX-Request": "true"}
+    result = client.post("/catalog/refresh", data=data, headers=headers)
+    assert result.status_code == 200 and "Checking employer boards" in result.text
+    assert "Automatic refresh is off" in result.text and "disabled" in result.text
+    assert "/catalog/status?watch=true" in result.text
+    fallback = client.post("/catalog/refresh", data=data, headers=ORIGIN, follow_redirects=False)
+    assert fallback.status_code == 303 and "sort=-title" in fallback.headers["location"]
+    assert "q=Python" in fallback.headers["location"]
+    assert client.portal is not None
+    client.portal.call(release.set)
+    probe.assert_awaited_once_with(force=True)
+    done = client.get("/catalog/status?watch=true")
+    assert done.headers["HX-Trigger-After-Swap"] == "catalogRefetched"
+    assert "disabled" not in done.text
 
 
 def test_p5_policies_indexing_and_canonical_url(site):
