@@ -8,8 +8,10 @@ from pypdf import PdfReader
 from pypdf.generic import DictionaryObject
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
+from remotefit.career.importing import parse_resume
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile
 from remotefit.career.store import Conflict
+from remotefit.documents.composing import compose_resume
 from remotefit.documents.rendering import render_document
 from remotefit.settings import Settings
 from remotefit.store.migrate import migrate
@@ -81,6 +83,26 @@ def test_pdf_measures_used_printable_height_separately_from_page_count(paper):
     assert sparse.pages == substantial.pages == 1
     assert 0 < sparse.page_fill[0] < 0.2
     assert 0.5 < substantial.page_fill[0] < 1
+
+
+def test_project_name_and_headline_in_base_and_tailored_resumes():
+    profile = parse_resume(
+        "# Example\n\n## Projects\n\n### 1. RivalSpy\n\n- Shipped a dashboard.\n\n"
+        "### 2) 2048\n\n- Built a game."
+    )
+    rivalspy, game = profile.blocks
+    rivalspy.headline = "A Django companion for fantasy teams & leagues."
+    for selection in (None, {b.id: b.text for project in profile.blocks for b in project.bullets}):
+        resume = compose_resume(profile, selection)
+        imported = parse_resume(resume)
+        assert [p.heading for p in imported.blocks] == ["RivalSpy", "2048"]
+        assert [p.headline for p in imported.blocks] == [rivalspy.headline, ""]
+        assert imported.blocks[0].bullets[0].text == rivalspy.bullets[0].text
+        pdf = PdfReader(io.BytesIO(render_document(resume).pdf)).pages[0].extract_text()
+        assert "1. RivalSpy" not in pdf and "2) 2048" not in pdf
+        assert pdf.index("RivalSpy") < pdf.index(rivalspy.headline) < pdf.index("Shipped")
+    selected = compose_resume(profile, {game.bullets[0].id: game.bullets[0].text})
+    assert "2048" in selected and rivalspy.headline not in selected
 
 
 def test_overflow_is_measured_and_unsafe_markdown_cannot_inject_resources():

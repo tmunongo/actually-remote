@@ -19,4 +19,8 @@
     <label for="{{ id }}-dates">Dates</label>
     <input id="{{ id }}-dates" name="{{ prefix }}.dates" value="{{ block.dates if block else '' }}" maxlength="200" placeholder="e.g. Sep 2025 – Present">
   </div>
+  <div data-section="Projects" class="project-headline">
+    <label for="{{ id }}-headline">Project headline (optional)</label>
+    <input id="{{ id }}-headline" name="{{ prefix }}.headline" value="{{ block.headline if block else '' }}" maxlength="500" placeholder="Describe the project in one sentence">
+  </div>
 </div>

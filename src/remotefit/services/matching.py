@@ -51,9 +51,7 @@ class JobMatchService:
                 "skills": profile.skills,
                 "blocks": [
                     {
-                        "heading": block.heading,
-                        "section": block.section,
-                        "dates": block.dates,
+                        **block.writer_context(),
                         "achievements": [
                             {"text": bullet.text, "tags": bullet.tags}
                             for bullet in block.bullets

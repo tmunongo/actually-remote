@@ -23,9 +23,16 @@ class CareerBlock(BaseModel):
     id: str = Field(default_factory=identifier, pattern=r"^[a-zA-Z0-9_-]+$")
     section: Literal["Experience", "Projects", "Education"] = "Experience"
     heading: str = Field(min_length=1, max_length=500)
+    headline: str = Field(default="", max_length=500)
     dates: str = Field(default="", max_length=200)
     bullets: list[Achievement] = Field(default_factory=list)
     in_base: bool = True
+
+    def writer_context(self) -> dict[str, str]:
+        facts = {"section": self.section, "heading": self.heading, "dates": self.dates}
+        if self.section == "Projects" and self.headline:
+            facts["headline"] = self.headline
+        return facts
 
 
 class CareerProfile(BaseModel):

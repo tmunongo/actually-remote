@@ -53,6 +53,15 @@ def parse_resume(source: str) -> CareerProfile:
                 dates=plain(spans[1]) if len(spans) > 1 else "",
             )
             profile.blocks.append(block)
+        elif (
+            block
+            and block.section == "Projects"
+            and not block.bullets
+            and not block.headline
+            and line.startswith("<p>")
+            and line.endswith("</p>")
+        ):
+            block.headline = plain(line)
         elif re.match(r"^[-*] ", line):
             text = line[2:].strip()
             if not section:
@@ -65,7 +74,7 @@ def parse_resume(source: str) -> CareerProfile:
             profile.summary += (" " if profile.summary else "") + line
     if not profile.name:
         raise ValueError("The base résumé needs a # Name heading")
-    return profile
+    return CareerProfile.model_validate(profile.model_dump())
 
 
 def _match(profile: CareerProfile, heading: str) -> CareerBlock | None:

@@ -1,3 +1,4 @@
+import re
 from html import escape
 
 from remotefit.career.models import CareerProfile
@@ -33,9 +34,12 @@ def compose_resume(
                 and not (section == "Education" and block.in_base)
             ):
                 continue
-            text = (
-                f"### <span>{escape(block.heading)}</span> <span>{escape(block.dates)}</span>\n\n"
-            )
+            heading = block.heading
+            if section == "Projects":
+                heading = re.sub(r"^\s*[0-9]+[.)]\s+(?=\S)", "", heading)
+            text = f"### <span>{escape(heading)}</span> <span>{escape(block.dates)}</span>\n\n"
+            if section == "Projects" and block.headline:
+                text += f"<p>{escape(block.headline)}</p>\n\n"
             text += "\n".join(
                 f"- {selected[b.id] if selected is not None else b.text}" for b in bullets
             )

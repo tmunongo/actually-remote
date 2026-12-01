@@ -95,6 +95,7 @@ async def save_career(request: Request):
                 block.model_copy(
                     update={
                         "heading": str(form.get(prefix + ".heading", block.heading)),
+                        "headline": str(form.get(prefix + ".headline", block.headline)).strip(),
                         "dates": str(form.get(prefix + ".dates", block.dates)),
                         "bullets": bullets,
                         "in_base": form.get(prefix + ".base") == "on",
@@ -106,6 +107,7 @@ async def save_career(request: Request):
             blocks.append(
                 CareerBlock(
                     heading=str(form["new.heading"]),
+                    headline=str(form.get("new.headline", "")).strip(),
                     dates=str(form.get("new.dates", "")),
                     section=CareerBlock.model_validate(
                         {"heading": "entry", "section": form.get("new.section", "Experience")}
