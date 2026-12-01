@@ -13,24 +13,25 @@
       <label for="summary">Base summary</label><textarea id="summary" name="summary" rows="4">{{ profile.summary }}</textarea>
       <label for="skills">Skills <span class="help">One category or skill per line.</span></label><textarea id="skills" name="skills" rows="5">{{ profile.skills | join('\n') }}</textarea>
     </fieldset>
-    {% for block in profile.blocks %}<details id="career-block-{{ block.id }}" class="career-block"><summary><strong>{{ block.heading }}</strong><span class="help">{{ block.section }} · {{ block.dates }} · {{ block.bullets | length }} achievements</span></summary>
+    {% for block in profile.blocks %}<details id="career-block-{{ block.id }}" class="career-block"><summary><strong>{{ block.heading }}</strong><span class="help">{{ block.section }} · {% if block.dates %}{{ block.dates }} · {% endif %}{{ block.bullets | length }} {{ 'achievement' if block.bullets | length == 1 else 'achievements' }}</span></summary>
+      <CareerEntryFields block={{ block }} />
       <label class="check"><input type="checkbox" name="block.{{ block.id }}.base"{% if block.in_base %} checked{% endif %}>Include this entry in the base résumé</label>
-      <label for="section-{{ block.id }}">Section</label><select id="section-{{ block.id }}" name="block.{{ block.id }}.section">{% for section in ['Experience','Projects','Education'] %}<option{% if section == block.section %} selected{% endif %}>{{ section }}</option>{% endfor %}</select>
-      <label for="heading-{{ block.id }}">Role, project or qualification</label><input id="heading-{{ block.id }}" name="block.{{ block.id }}.heading" value="{{ block.heading }}" required>
-      <label for="dates-{{ block.id }}">Dates</label><input id="dates-{{ block.id }}" name="block.{{ block.id }}.dates" value="{{ block.dates }}">
-      {% for bullet in block.bullets %}<div class="achievement-entry">
-        <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.enabled"{% if bullet.enabled %} checked{% endif %}>Available for tailoring · achievement {{ loop.index }}</label>
-        <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.base"{% if bullet.in_base %} checked{% endif %}>Include in the base résumé</label>
-        <label class="sr-only" for="text-{{ bullet.id }}">Achievement {{ loop.index }}</label><textarea id="text-{{ bullet.id }}" name="bullet.{{ bullet.id }}.text" rows="3">{{ bullet.text }}</textarea>
-        <label for="tags-{{ bullet.id }}" class="help">Tags, separated by commas</label><input id="tags-{{ bullet.id }}" name="bullet.{{ bullet.id }}.tags" value="{{ bullet.tags | join(', ') }}">
-      </div>{% endfor %}
-      <label for="new-{{ block.id }}">Add achievements <span class="help">One per line.</span></label><textarea id="new-{{ block.id }}" name="block.{{ block.id }}.new" rows="3"></textarea>
+      {% for bullet in block.bullets %}<fieldset class="achievement-entry">
+        <legend>Achievement {{ loop.index }}</legend>
+        <label for="text-{{ bullet.id }}">Description</label><textarea id="text-{{ bullet.id }}" name="bullet.{{ bullet.id }}.text" rows="2">{{ bullet.text }}</textarea>
+        <label for="tags-{{ bullet.id }}">Tags, separated by commas</label><input id="tags-{{ bullet.id }}" name="bullet.{{ bullet.id }}.tags" value="{{ bullet.tags | join(', ') }}">
+        <div class="achievement-options">
+          <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.enabled"{% if bullet.enabled %} checked{% endif %}>Available for tailoring</label>
+          <label class="check"><input type="checkbox" name="bullet.{{ bullet.id }}.base"{% if bullet.in_base %} checked{% endif %}>Include in the base résumé</label>
+        </div>
+      </fieldset>{% endfor %}
+      <details id="career-add-achievements-{{ block.id }}"><summary>Add achievements</summary>
+        <label for="new-{{ block.id }}">New achievements, one per line</label><textarea id="new-{{ block.id }}" name="block.{{ block.id }}.new" rows="3"></textarea>
+      </details>
       <label class="check"><input type="checkbox" name="block.{{ block.id }}.remove">Remove this entry when saving</label>
     </details>{% endfor %}
     <details id="career-add" class="career-block"><summary>Add a role, project or qualification</summary>
-      <label for="new-section">Section</label><select id="new-section" name="new.section"><option>Experience</option><option>Projects</option><option>Education</option></select>
-      <label for="new-heading">Heading</label><input id="new-heading" name="new.heading">
-      <label for="new-dates">Dates</label><input id="new-dates" name="new.dates">
+      <CareerEntryFields />
       <label for="new-bullets">Achievements, one per line</label><textarea id="new-bullets" name="new.bullets" rows="5"></textarea>
     </details>
     <div class="save-bar"><button>{{ 'Accept import & save career' if reviewing else 'Save career' }}</button>{% if saved %}<span role="status">Career saved.</span>{% endif %}{% if reviewing %}<a href="/career">Return to active career</a>{% endif %}</div>

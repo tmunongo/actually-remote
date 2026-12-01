@@ -127,7 +127,18 @@
   .career-page { width: min(100% - 2rem, 60rem); }
   .career-block { border-top: 1px solid var(--rule); padding-block: .75rem; }
   .career-block summary .help { display: block; margin-top: .25rem; }
-  .achievement-entry { padding: .75rem 0; border-bottom: 1px solid var(--rule); }
+  .career-entry-fields { display: grid; gap: 0 1rem; }
+  @media (min-width: 48rem) {
+    .career-entry-fields { grid-template-columns: 1fr 2fr 1.3fr; }
+  }
+  .career-entry-fields:has(option[value="Experience"]:checked) [data-section]:not([data-section="Experience"]),
+  .career-entry-fields:has(option[value="Projects"]:checked) [data-section]:not([data-section="Projects"]),
+  .career-entry-fields:has(option[value="Education"]:checked) [data-section]:not([data-section="Education"]) {
+    display: none;
+  }
+  .achievement-entry { margin: 1rem 0; padding: 0 1rem .5rem; border: 1px solid var(--rule); border-radius: var(--radius); }
+  .achievement-entry legend { padding-inline: .4rem; font-size: 1.05rem; }
+  .achievement-options { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
   .save-bar { display: flex; gap: 1rem; align-items: center; padding-block: 1rem; position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); }
 }
 @layer layout {

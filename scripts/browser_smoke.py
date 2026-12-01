@@ -144,6 +144,46 @@ def assert_save_keeps_position(page, button_name):
     assert abs(after - before) <= 2, (button_name, before, after)
 
 
+def assert_project_form(page):
+    new = page.locator("#career-add")
+    new.locator("summary").click()
+    expect(new.get_by_role("textbox", name="Job title and employer")).to_be_visible()
+    new.get_by_label("Section", exact=True).select_option("Projects")
+    name = new.get_by_role("textbox", name="Project name", exact=True)
+    expect(name).to_be_visible()
+    name.fill("Example project")
+    new.get_by_label("Achievements, one per line").fill("Built a prototype.\nLaunched the app.")
+    page.get_by_role("button", name="Save career", exact=True).click()
+
+    project = page.locator(".career-block").filter(has_text="Example project")
+    project.locator(":scope > summary").click()
+    expect(project.get_by_role("textbox", name="Project name")).to_have_value("Example project")
+    section = project.get_by_label("Section", exact=True)
+    section.select_option("Education")
+    expect(project.get_by_role("textbox", name="Qualification or institution")).to_have_value(
+        "Example project"
+    )
+    section.select_option("Projects")
+    for index, text in enumerate(("Built a prototype.", "Launched the app."), 1):
+        achievement = project.get_by_role("group", name=f"Achievement {index}", exact=True)
+        expect(achievement.get_by_text("Description", exact=True)).to_be_visible()
+        expect(achievement.get_by_role("textbox", name="Description")).to_have_value(text)
+    second = project.get_by_role("group", name="Achievement 2", exact=True)
+    second.get_by_label("Description", exact=True).fill("Shipped the mobile app.")
+    second.get_by_label("Tags, separated by commas").fill("mobile")
+    second.get_by_label("Include in the base résumé", exact=True).uncheck()
+    extra = project.get_by_label("New achievements, one per line")
+    expect(extra).to_be_hidden()
+    project.get_by_text("Add achievements", exact=True).click()
+    extra.fill("Published the docs.")
+    page.get_by_role("button", name="Save career", exact=True).click()
+    expect(second.get_by_label("Description", exact=True)).to_have_value("Shipped the mobile app.")
+    expect(second.get_by_label("Tags, separated by commas")).to_have_value("mobile")
+    expect(second.get_by_label("Include in the base résumé", exact=True)).not_to_be_checked()
+    third = project.get_by_role("group", name="Achievement 3", exact=True)
+    expect(third.get_by_label("Description")).to_have_value("Published the docs.")
+
+
 def expect_stored_filters(page, expected):
     page.wait_for_function(
         """expected => {
@@ -396,7 +436,7 @@ def main():
                 page.get_by_role("button", name="Accept import & save career").click()
                 expect(page).to_have_url(base + "/career?saved=1")
                 entry = page.locator("details.career-block").first
-                entry.locator("summary").click()
+                entry.locator(":scope > summary").click()
                 tags = entry.get_by_label("Tags, separated by commas").first
                 tags.fill("backend")
                 tags.evaluate("field => field.scrollIntoView({block: 'center'})")
@@ -406,6 +446,7 @@ def main():
                 page.goto(base + "/career?saved=1")
                 assert page.evaluate("scrollY") == 0
                 expect(tags).to_be_hidden()
+                assert_project_form(page)
                 page.goto(base + "/settings")
                 page.select_option("#model", "gemini-3.5-flash-lite")
                 page.locator("#api-key").fill("synthetic-browser-key")

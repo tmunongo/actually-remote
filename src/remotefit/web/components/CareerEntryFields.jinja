@@ -1,0 +1,22 @@
+{#def block=None #}
+{% set fields = {'Experience': 'Job title and employer', 'Projects': 'Project name', 'Education': 'Qualification or institution'} %}
+{% set prefix = 'block.' ~ block.id if block else 'new' %}
+{% set id = 'block-' ~ block.id if block else 'new' %}
+<div class="career-entry-fields">
+  <div>
+    <label for="{{ id }}-section">Section</label>
+    <select id="{{ id }}-section" name="{{ prefix }}.section">
+      {% for section in fields %}<option value="{{ section }}"{% if block and block.section == section %} selected{% endif %}>{{ section }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="{{ id }}-heading">
+      {% for section, title in fields.items() %}<span data-section="{{ section }}">{{ title }}</span> {% endfor %}
+    </label>
+    <input id="{{ id }}-heading" name="{{ prefix }}.heading" value="{{ block.heading if block else '' }}" maxlength="500"{% if block %} required{% endif %}>
+  </div>
+  <div>
+    <label for="{{ id }}-dates">Dates</label>
+    <input id="{{ id }}-dates" name="{{ prefix }}.dates" value="{{ block.dates if block else '' }}" maxlength="200" placeholder="e.g. Sep 2025 – Present">
+  </div>
+</div>
