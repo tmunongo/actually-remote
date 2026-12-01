@@ -29,7 +29,7 @@ sources:
     attribution: "Source: Workable employer board"
     notes: "Public feed documented; valid live board and policy review deferred to P6."
   recruitee:
-    enabled: true
+    enabled: false
     display_policy: link_only
     attribution: "Source: Recruitee employer board"
     notes: "Careers-site token required by 2027-02-10; no durable anonymous JSON adapter."
@@ -44,17 +44,17 @@ sources:
     attribution: "Source: Personio employer board"
     notes: "Employer-enabled XML; deferred."
   teamtailor:
-    enabled: true
+    enabled: false
     display_policy: link_only
     attribution: "Source: Teamtailor employer board"
     notes: "Public Read is key permission, not anonymous access."
   bamboohr:
-    enabled: true
+    enabled: false
     display_policy: link_only
     attribution: "Source: BambooHR employer board"
     notes: "Documented ATS API requires credentials; no approved anonymous endpoint."
   himalayas:
-    enabled: true
+    enabled: false
     display_policy: excerpt
     attribution: "Jobs discovered via Himalayas"
     notes: "P6; preserve applicationLink, attribution, expiration, no downstream syndication."
@@ -64,7 +64,7 @@ sources:
     attribution: "Jobs discovered via Remotive"
     notes: "P6; source URL, anonymous access; max four passes/day; no downstream feed."
   remoteok:
-    enabled: true
+    enabled: false
     display_policy: excerpt
     attribution: "Jobs discovered via Remote OK"
     notes: "P6; first response item legal metadata; named attribution and followed source link."
@@ -74,7 +74,7 @@ sources:
     attribution: "Jobs discovered via Jobicy"
     notes: "P6; preserve free-API Jobicy apply URLs and credit; >=1s/request."
   working_nomads:
-    enabled: true
+    enabled: false
     display_policy: link_only
     attribution: "Working Nomads"
     notes: "EXCLUDED: terms prohibit competitive use. No fetching pending written authorization."

@@ -5,7 +5,7 @@ import pytest
 
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
 from remotefit.career.store import Conflict
-from remotefit.documents.generation import Generation
+from remotefit.documents.generation import FIT_INSTRUCTION, INSTRUCTION, Generation
 from remotefit.documents.writing import FitProposal, TailoredApplication
 from remotefit.settings import Settings
 from remotefit.store.migrate import migrate
@@ -560,7 +560,7 @@ def test_generation_reports_real_sdk_provider_failures_safely(local, monkeypatch
             "synthetic-groq",
             "https://api.groq.com/openai/v1/chat/completions",
         ),
-        ("lm_studio", "user/gemma:2", "", "http://127.0.0.1:1234/v1/chat/completions"),
+        ("lm_studio", "google/gemma-2-2b-it", "", "http://127.0.0.1:1234/v1/chat/completions"),
         (
             "lm_studio",
             "user/gemma:2",
@@ -581,7 +581,7 @@ def test_provider_snapshot_controls_generation_even_after_settings_switch(
     app, owner, draft, source = local
     provider = Provider(provider_name)
     settings = WritingSettings(
-        provider=provider, groq_model="openai/gpt-oss-20b", lm_studio_model="user/gemma:2"
+        provider=provider, groq_model="openai/gpt-oss-20b", lm_studio_model=model
     )
     app.state.career.set_preferences(owner, settings, key)
     generation = app.state.generation
@@ -597,9 +597,16 @@ def test_provider_snapshot_controls_generation_even_after_settings_switch(
         schema_name = body["response_format"]["json_schema"]["name"]
         schemas.append(schema_name)
         schema = TailoredApplication if schema_name == "TailoredApplication" else FitProposal
-        content = await fake.complete(
-            provider, key, model, "", json.loads(body["messages"][1]["content"]), schema
-        )
+        instruction = INSTRUCTION if schema is TailoredApplication else FIT_INSTRUCTION
+        if model == "google/gemma-2-2b-it":
+            (user,) = body["messages"]
+            assert user["role"] == "user" and user["content"].startswith(instruction)
+            payload = json.loads(user["content"].removeprefix(instruction))
+        else:
+            system, user = body["messages"]
+            assert system == {"role": "system", "content": instruction}
+            payload = json.loads(user["content"])
+        content = await fake.complete(provider, key, model, instruction, payload, schema)
         return httpx.Response(
             200, json={"choices": [{"message": {"content": content}, "finish_reason": "stop"}]}
         )

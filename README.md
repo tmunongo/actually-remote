@@ -92,12 +92,19 @@ employer and role, the first page, and board coverage.
      GPT-OSS 120B or 20B. Both support [structured responses](https://console.groq.com/docs/structured-outputs).
    - **LM Studio** uses the server on your machine. Load Gemma or another model
      that supports structured output, start the server in the **Developer** tab,
-     and copy its exact API identifier into Settings. Enter an API token if your
-     server requires authentication. See [LM Studio’s server instructions](https://lmstudio.ai/docs/developer/openai-compat/structured-output).
+     and copy its exact API identifier into Settings. For Gemma 2, keep `gemma-2`
+     in any custom model name so the app uses its user-only prompt format.
+     Enter an API token if your server requires authentication.
+     See [LM Studio’s structured output guide](https://lmstudio.ai/docs/developer/openai-compat/structured-output).
 
-   Native installs connect to `http://127.0.0.1:1234/v1`. Docker Compose uses
-   `http://host.docker.internal:1234/v1` to reach the host. To use another address,
-   set `LM_STUDIO_BASE_URL` to the API base URL reachable from the app and restart it.
+   For a native install, keep LM Studio on loopback (`http://127.0.0.1:1234/v1`).
+   Docker Compose connects to `http://host.docker.internal:1234/v1`. In LM Studio’s
+   **Developer → Server Settings**, enable **Serve on Local Network** or bind the
+   server to a host address the container can reach. When widening the listener,
+   enable **Require Authentication** and enter the token in the app’s Settings,
+   or restrict access to the container with a firewall. For a different address,
+   set `LM_STUDIO_BASE_URL` to the reachable API base URL and restart the app.
+   See [LM Studio’s server settings](https://lmstudio.ai/docs/developer/core/server/settings).
 3. Click **Generate application** on a job, or create an application from a pasted
    description. The full stored description is used, rather than the public excerpt.
 4. Edit the Markdown beside the PDF preview. Edits autosave with revision history;

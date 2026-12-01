@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from typing import Protocol
 
 import httpx
@@ -58,12 +59,19 @@ class ModelWriter:
                 return await GeminiWriter().complete(api_key, model, instruction, payload, schema)
             local = provider == Provider.LM_STUDIO
             base_url = self.lm_studio_base_url if local else "https://api.groq.com/openai/v1"
+            content = json.dumps(payload, ensure_ascii=False)
+            model_name = model.rsplit("/", 1)[-1]
+            if local and re.search(r"(?<![a-z0-9])gemma[-_ ]?2(?![a-z0-9])", model_name, re.I):
+                # Gemma 2's chat template accepts the instruction in the first user turn.
+                messages = [{"role": "user", "content": f"{instruction}\n\n{content}"}]
+            else:
+                messages = [
+                    {"role": "system", "content": instruction},
+                    {"role": "user", "content": content},
+                ]
             body = {
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": instruction},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-                ],
+                "messages": messages,
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},

@@ -12,7 +12,7 @@ from sqlalchemy import delete, insert, select, update
 
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
 from remotefit.domain.matching import MatchRating
-from remotefit.services.matching import JobMatchService
+from remotefit.services.matching import INSTRUCTION, JobMatchService
 from remotefit.settings import Settings
 from remotefit.store.clock import instant
 from remotefit.store.models import companies, job_matches, jobs, users
@@ -303,7 +303,7 @@ def test_lm_studio_authentication_failure_then_success_with_its_own_token(matchi
 
     app, client, owner, _, token = matching
     app.state.matching.writer = ModelWriter("http://127.0.0.1:4321/v1")
-    settings = WritingSettings(provider=Provider.LM_STUDIO, lm_studio_model="local/Gemma 4")
+    settings = WritingSettings(provider=Provider.LM_STUDIO, lm_studio_model="local/Gemma 2")
     app.state.career.set_preferences(owner, settings)
     endpoint = respx_mock.post("http://127.0.0.1:4321/v1/chat/completions")
     endpoint.respond(401, json={"error": "PRIVATE_CAREER_TEXT"})
@@ -326,5 +326,8 @@ def test_lm_studio_authentication_failure_then_success_with_its_own_token(matchi
     assert request.headers["Authorization"] == "Bearer local-api-token"
     body = json.loads(request.content)
     assert body["response_format"]["json_schema"]["name"] == "MatchRating"
-    assert body["model"] == "local/Gemma 4"
+    assert body["model"] == "local/Gemma 2"
+    (user,) = body["messages"]
+    assert user["role"] == "user" and user["content"].startswith(INSTRUCTION)
+    assert json.loads(user["content"].removeprefix(INSTRUCTION))["job"]
     assert calculate(client, token).status_code == 200 and endpoint.call_count == 2
