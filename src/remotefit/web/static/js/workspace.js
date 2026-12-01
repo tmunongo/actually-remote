@@ -55,6 +55,30 @@
   });
 })();
 
+(() => {
+  const key = "actually-remote:save-position";
+  const form = document.querySelector("form[data-preserve-scroll]");
+  const sections = () => document.querySelectorAll("main details[id]");
+  form?.addEventListener("submit", () => {
+    const open = [...sections()].filter(section => section.open).map(section => section.id);
+    try {
+      sessionStorage.setItem(key, JSON.stringify({path: location.pathname, y: scrollY, open}));
+    } catch { /* The native form still submits when storage is unavailable. */ }
+  });
+  addEventListener("pageshow", event => {
+    try {
+      const pending = sessionStorage.getItem(key);
+      if (!pending) return;
+      sessionStorage.removeItem(key);
+      if (!form || event.persisted || new URLSearchParams(location.search).get("saved") !== "1") return;
+      const {path, y, open} = JSON.parse(pending);
+      if (path !== location.pathname) return;
+      for (const section of sections()) section.open = open.includes(section.id);
+      window.scrollTo(0, y);
+    } catch { /* Use the browser's default position if the saved state is unavailable. */ }
+  });
+})();
+
 document.addEventListener("change", async event => {
   const field = event.target;
   if (!(field instanceof HTMLInputElement) || !field.dataset.markdownTarget) return;

@@ -133,6 +133,17 @@ def assert_document_tab_spacing(page):
     ), "Résumé and Cover letter buttons must have a visible gap"
 
 
+def assert_save_keeps_position(page, button_name):
+    button = page.get_by_role("button", name=button_name, exact=True)
+    button.scroll_into_view_if_needed()
+    before = page.evaluate("scrollY")
+    assert before > 200
+    button.click()
+    expect(page.get_by_role("status", exact=True)).to_be_in_viewport()
+    after = page.evaluate("scrollY")
+    assert abs(after - before) <= 2, (button_name, before, after)
+
+
 def expect_stored_filters(page, expected):
     page.wait_for_function(
         """expected => {
@@ -384,10 +395,21 @@ def main():
                 expect(page.get_by_text("Base dates retained.", exact=False)).to_be_visible()
                 page.get_by_role("button", name="Accept import & save career").click()
                 expect(page).to_have_url(base + "/career?saved=1")
+                entry = page.locator("details.career-block").first
+                entry.locator("summary").click()
+                tags = entry.get_by_label("Tags, separated by commas").first
+                tags.fill("backend")
+                tags.evaluate("field => field.scrollIntoView({block: 'center'})")
+                assert_save_keeps_position(page, "Save career")
+                expect(tags).to_be_in_viewport()
+                expect(tags).to_have_value("backend")
+                page.goto(base + "/career?saved=1")
+                assert page.evaluate("scrollY") == 0
+                expect(tags).to_be_hidden()
                 page.goto(base + "/settings")
                 page.select_option("#model", "gemini-3.5-flash-lite")
                 page.locator("#api-key").fill("synthetic-browser-key")
-                page.get_by_role("button", name="Save settings").click()
+                assert_save_keeps_position(page, "Save settings")
                 expect(page.get_by_text("Settings saved.")).to_be_visible()
                 expect(page.locator("#api-key")).to_have_value("")
                 page.reload()
@@ -407,7 +429,7 @@ def main():
                 expect(page.locator("#provider")).to_have_value("gemini")
                 page.goto(base + "/profile")
                 page.select_option("#resident-country", "ZW")
-                page.get_by_role("button", name="Save profile", exact=True).click()
+                assert_save_keeps_position(page, "Save profile")
                 page.goto(base + "/?workplace=remote")
                 expect(page.locator("[data-job-row]").first).to_be_visible()
                 page.get_by_role("link", name="Python Engineer 30", exact=True).click()

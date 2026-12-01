@@ -3,8 +3,8 @@
 <BaseLayout viewer={{ viewer }} countries={{ countries }} title="Settings">
 <section class="page-column"><p class="eyebrow">Local workspace</p><h1>Settings</h1>
 <p><a href="/profile">Hiring preferences & country →</a></p>
-{% if saved %}<p class="notice" role="status">Settings saved.</p>{% endif %}{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-<form action="/settings" method="post" autocomplete="off"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form action="/settings" method="post" autocomplete="off" data-preserve-scroll><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
 <fieldset class="provider-settings"><legend>AI provider</legend>
 <label for="provider">Provider</label><select id="provider" name="provider">
 {% for provider in providers %}<option value="{{ provider.value }}"{% if provider == selected %} selected{% endif %}>{{ provider.label }}</option>{% endfor %}
@@ -39,5 +39,5 @@
 </fieldset><fieldset><legend>Writing & documents</legend>
 <label for="paper">Default page size</label><select id="paper" name="paper">{% for size in ['A4','Letter'] %}<option{% if settings.paper == size %} selected{% endif %}>{{ size }}</option>{% endfor %}</select>
 <label for="guidance">Writing guidance</label><textarea id="guidance" name="guidance" rows="5" maxlength="10000">{{ settings.guidance }}</textarea><p class="help">Describe your preferred voice and anything you want the writer to avoid.</p>
-</fieldset><button>Save settings</button></form></section>
+</fieldset><button>Save settings</button> {% if saved %}<span role="status">Settings saved.</span>{% endif %}</form></section>
 </BaseLayout>

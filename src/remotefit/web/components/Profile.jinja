@@ -3,9 +3,8 @@
   <section class="page-column">
     <p class="eyebrow">Local workspace</p><h1>Hiring preferences</h1>
     <ProfileSummary summary={{ summary }} />
-    {% if saved %}<p class="notice" role="status">Your profile has been saved.</p>{% endif %}
     {% if errors %}<div class="error" role="alert"><h2>Check your settings</h2><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
-    <form action="/profile" method="post" hx-post="/profile/preview" hx-trigger="change delay:300ms" hx-target="#profile-summary" hx-swap="outerHTML">
+    <form action="/profile" method="post" data-preserve-scroll hx-post="/profile/preview" hx-trigger="change delay:300ms" hx-target="#profile-summary" hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
       <fieldset><legend>Where you are</legend>
         <label for="resident-country">Resident country</label>
@@ -46,7 +45,7 @@
         <p class="help">Restricted includes every label, ranked by eligibility when you enter a fresh search.</p>
         <select id="min-label" name="default_min_label">{% for label in ['confirmed','likely','unclear','unlikely','restricted'] %}<option value="{{ label }}"{% if label == profile.default_min_label %} selected{% endif %}>{{ label | capitalize }}</option>{% endfor %}</select>
       </fieldset>
-      <button type="submit">Save profile</button>
+      <button type="submit">Save profile</button> {% if saved %}<span role="status">Your profile has been saved.</span>{% endif %}
     </form>
     <section class="ruled"><h2>Your data</h2><p><a href="/profile/export" download>Download your workspace data as JSON</a></p></section>
   </section>

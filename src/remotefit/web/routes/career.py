@@ -34,6 +34,7 @@ def career_page(request: Request, error: str = "", status: int = 200):
         revision=revision,
         pending=pending,
         reviewing=reviewing,
+        saved=request.query_params.get("saved") == "1",
         error=error,
         status_code=status,
     )
