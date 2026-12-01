@@ -12,8 +12,14 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.engine import make_url
 
-from remotefit.career.models import CareerProfile, WritingSettings
+from remotefit.career.models import CareerProfile, Provider, WritingSettings
 from remotefit.store.models import career_profiles, writing_settings
+
+KEY_COLUMNS = {
+    Provider.GEMINI: writing_settings.c.key_ciphertext,
+    Provider.GROQ: writing_settings.c.groq_key_ciphertext,
+    Provider.LM_STUDIO: writing_settings.c.lm_studio_key_ciphertext,
+}
 
 
 class Conflict(ValueError):
@@ -86,18 +92,17 @@ class CareerStore:
             if result.rowcount != 1:
                 raise Conflict("Your career profile changed in another tab. Reload before saving.")
 
-    def preferences(self, owner: int) -> tuple[WritingSettings, bool]:
+    def preferences(self, owner: int) -> tuple[WritingSettings, set[Provider]]:
         with self.engine.connect() as conn:
             row = (
                 conn.execute(select(writing_settings).where(writing_settings.c.user_id == owner))
                 .mappings()
                 .one_or_none()
             )
-        return (
-            (WritingSettings.model_validate_json(row["data_json"]), bool(row["key_ciphertext"]))
-            if row
-            else (WritingSettings(), False)
-        )
+        if row is None:
+            return WritingSettings(), set()
+        keys = {provider for provider, column in KEY_COLUMNS.items() if row[column.name]}
+        return WritingSettings.model_validate_json(row["data_json"]), keys
 
     def _key(self, *, create: bool = False) -> bytes:
         with self.lock:
@@ -118,21 +123,22 @@ class CareerStore:
             except OSError:
                 raise ValueError(
                     "Local credential key is missing. "
-                    "Restore it or replace the Gemini key in Settings."
+                    "Restore it or replace the provider key in Settings."
                 ) from None
 
     def set_preferences(
         self, owner: int, settings: WritingSettings, api_key: str = "", *, remove: bool = False
     ) -> None:
         values: dict[str, str | None] = {"data_json": settings.model_dump_json()}
+        column = KEY_COLUMNS[settings.provider].name
         if remove:
-            values["key_ciphertext"] = None
+            values[column] = None
         elif api_key.strip():
             nonce = os.urandom(12)
             ciphertext = AESGCM(self._key(create=True)).encrypt(
-                nonce, api_key.strip().encode(), str(owner).encode()
+                nonce, api_key.strip().encode(), self._key_context(owner, settings.provider)
             )
-            values["key_ciphertext"] = base64.b64encode(nonce + ciphertext).decode()
+            values[column] = base64.b64encode(nonce + ciphertext).decode()
         with self.engine.begin() as conn:
             conn.execute(
                 insert(writing_settings)
@@ -140,18 +146,29 @@ class CareerStore:
                 .on_conflict_do_update(index_elements=["user_id"], set_=values)
             )
 
-    def api_key(self, owner: int) -> str:
+    @staticmethod
+    def _key_context(owner: int, provider: Provider) -> bytes:
+        # Preserve the authenticated data used by existing Gemini credentials.
+        return (str(owner) if provider == Provider.GEMINI else f"{owner}:{provider}").encode()
+
+    def api_key(self, owner: int, provider: Provider = Provider.GEMINI) -> str:
         with self.engine.connect() as conn:
             cipher = conn.execute(
-                select(writing_settings.c.key_ciphertext).where(writing_settings.c.user_id == owner)
+                select(KEY_COLUMNS[provider]).where(writing_settings.c.user_id == owner)
             ).scalar_one_or_none()
         if not cipher:
-            raise ValueError("Add your Gemini API key in Settings before generating documents.")
+            if provider == Provider.LM_STUDIO:
+                return ""
+            raise ValueError(f"Add your {provider.label} API key in Settings.")
         data = base64.b64decode(cipher)
         try:
-            return AESGCM(self._key()).decrypt(data[:12], data[12:], str(owner).encode()).decode()
+            return (
+                AESGCM(self._key())
+                .decrypt(data[:12], data[12:], self._key_context(owner, provider))
+                .decode()
+            )
         except InvalidTag:
             raise ValueError(
-                "Could not decrypt the Gemini key. "
-                "Restore the local credential key or replace your Gemini key."
+                f"Could not decrypt the {provider.label} key. "
+                "Restore the local credential key or replace the saved key in Settings."
             ) from None

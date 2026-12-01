@@ -18,7 +18,7 @@ import httpx
 from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
 
-from remotefit.documents.gemini import FitProposal
+from remotefit.documents.writing import FitProposal
 from remotefit.domain.matching import MatchRating
 from remotefit.settings import Settings
 from remotefit.store.database import build_engine
@@ -54,7 +54,7 @@ class SyntheticWriter:
     def __init__(self):
         self.overload_reported = False
 
-    async def complete(self, api_key, model, instruction, payload, schema):
+    async def complete(self, provider, api_key, model, instruction, payload, schema):
         if schema is MatchRating:
             gate = os.environ.get("BROWSER_MATCH_GATE")
             while gate and not Path(gate).exists():
@@ -392,6 +392,19 @@ def main():
                 expect(page.locator("#api-key")).to_have_value("")
                 page.reload()
                 expect(page.locator("#model")).to_have_value("gemini-3.5-flash-lite")
+                page.select_option("#provider", "groq")
+                expect(page.locator("#api-key")).to_be_hidden()
+                expect(page.locator("#groq-model")).to_be_visible()
+                page.select_option("#provider", "lm_studio")
+                expect(page.locator("#groq-model")).to_be_hidden()
+                page.locator("#local-model").fill("local/gemma:2")
+                page.get_by_role("button", name="Save settings").click()
+                expect(page.locator("#provider")).to_have_value("lm_studio")
+                expect(page.locator("#local-model")).to_have_value("local/gemma:2")
+                page.select_option("#provider", "gemini")
+                expect(page.locator("#model")).to_have_value("gemini-3.5-flash-lite")
+                page.get_by_role("button", name="Save settings").click()
+                expect(page.locator("#provider")).to_have_value("gemini")
                 page.goto(base + "/profile")
                 page.select_option("#resident-country", "ZW")
                 page.get_by_role("button", name="Save profile", exact=True).click()
@@ -451,7 +464,20 @@ def main():
                     page.screenshot(path=str(args.screenshots / "editor-desktop.png"))
                 current_url = page.url
                 page.get_by_label("Version history").select_option(old_revision)
+                print("[DEBUG-history] DOM", page.locator("#version-history").evaluate(
+                    """f => [f.tagName, f.getAttribute('action'), f.parentNode.tagName,
+                        f.querySelector('button')?.form?.id, f.querySelector('select')?.form?.id,
+                        f.elements && Array.from(f.elements).map(e => [e.tagName, e.name, e.value])]"""
+                ), flush=True)
+                page.on("console", lambda m: print("[DEBUG-history]", m.type, m.text, flush=True))
+                page.on("request", lambda r: print("[DEBUG-history]", r.method, r.url, flush=True))
+                page.evaluate("""() => {
+                    window.historyEvents = [];
+                    for (const type of ['pointerdown', 'pointerup', 'mousemove', 'click', 'submit', 'beforeunload', 'focusin', 'scroll']) window.addEventListener(type,
+                        e => window.historyEvents.push([type, e.clientX,e.clientY, window.scrollY, e.target.tagName, e.target.id, e.defaultPrevented]), true);
+                }""")
                 page.get_by_role("button", name="View version", exact=True).click()
+                print("[DEBUG-history]", page.evaluate("""() => [window.historyEvents, document.activeElement.tagName, window.scrollY, document.visibilityState, document.hasFocus()]"""), flush=True)
                 expect(page).to_have_url(current_url + f"?revision={old_revision}")
                 expect(page.locator("#resume-markdown")).not_to_contain_text(
                     "This sentence is my own"

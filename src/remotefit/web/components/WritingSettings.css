@@ -1,0 +1,7 @@
+@layer components {
+  .provider-settings:has(#provider option[value="gemini"]:checked) .provider-fields:not([data-provider="gemini"]),
+  .provider-settings:has(#provider option[value="groq"]:checked) .provider-fields:not([data-provider="groq"]),
+  .provider-settings:has(#provider option[value="lm_studio"]:checked) .provider-fields:not([data-provider="lm_studio"]) {
+    display: none;
+  }
+}

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     secret_key: SecretStr = Field(default=SecretStr("dev-only-change-me"), alias="SECRET_KEY")
     database_url: str = Field(default="sqlite:///data/actually-remote.db", alias="DATABASE_URL")
     base_url: str = Field(default="http://localhost:8000", alias="BASE_URL")
+    lm_studio_base_url: str = Field(default="http://127.0.0.1:1234/v1", alias="LM_STUDIO_BASE_URL")
     trusted_proxy_ips: list[str] = Field(default_factory=list, alias="TRUSTED_PROXY_IPS")
     dev_autologin: str | None = Field(default=None, alias="REMOTEFIT_DEV_AUTOLOGIN")
     mailer_backend: Literal["console", "smtp"] = Field(default="console", alias="MAILER_BACKEND")
@@ -38,6 +39,24 @@ class Settings(BaseSettings):
     backup_directory: Path = Field(default=Path("data/backups"), alias="BACKUP_DIRECTORY")
     ingest_interval_hours: int = Field(default=8, ge=6, le=12, alias="INGEST_INTERVAL_HOURS")
     auto_ingest: bool = Field(default=True, alias="AUTO_INGEST")
+
+    @field_validator("lm_studio_base_url")
+    @classmethod
+    def lm_studio_address(cls, value: str) -> str:
+        url = urlsplit(value)
+        if (
+            url.scheme not in {"http", "https"}
+            or not url.hostname
+            or url.username is not None
+            or url.password is not None
+            or url.query
+            or url.fragment
+            or url.port == 0
+        ):
+            raise ValueError(
+                "LM_STUDIO_BASE_URL requires an HTTP(S) API base URL without credentials"
+            )
+        return value.rstrip("/")
 
     @field_validator("trusted_proxy_ips")
     @classmethod

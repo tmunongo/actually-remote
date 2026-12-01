@@ -4,7 +4,14 @@ from starlette.responses import RedirectResponse
 
 from remotefit.career.gemini_models import CATALOG_CHECKED, MODEL_GUIDE, MODELS_BY_ID, model_groups
 from remotefit.career.importing import import_career
-from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
+from remotefit.career.models import (
+    GROQ_MODELS,
+    Achievement,
+    CareerBlock,
+    CareerProfile,
+    Provider,
+    WritingSettings,
+)
 from remotefit.career.store import Conflict
 
 router = APIRouter()
@@ -128,13 +135,19 @@ async def save_career(request: Request):
     return RedirectResponse("/career?saved=1", status_code=303)
 
 
-def settings_page(request: Request, error: str = "", status: int = 200):
-    settings, has_key = request.app.state.career.preferences(owner(request))
+def settings_page(
+    request: Request, error: str = "", status: int = 200, selected: Provider | None = None
+):
+    settings, saved_keys = request.app.state.career.preferences(owner(request))
     return request.app.state.renderer.response(
         request,
         "WritingSettings",
         settings=settings,
-        has_key=has_key,
+        saved_keys=saved_keys,
+        providers=list(Provider),
+        selected=selected or settings.provider,
+        groq_models=GROQ_MODELS,
+        local_address=request.app.state.settings.lm_studio_base_url,
         model_groups=model_groups(settings.model),
         model_guide=MODEL_GUIDE,
         catalog_checked=CATALOG_CHECKED,
@@ -152,23 +165,45 @@ def settings(request: Request):
 @router.post("/settings")
 async def save_settings(request: Request):
     form = await request.form()
+    current, _ = request.app.state.career.preferences(owner(request))
+    try:
+        provider = Provider(str(form.get("provider", "gemini")))
+    except ValueError:
+        return settings_page(request, "Choose a provider from the list.", 422)
+    field = {
+        Provider.GEMINI: "model",
+        Provider.GROQ: "groq_model",
+        Provider.LM_STUDIO: "lm_studio_model",
+    }[provider]
+    model = str(form.get(field, "")).strip()
+    if provider == Provider.GEMINI and model not in MODELS_BY_ID and model != current.model:
+        return settings_page(request, "Choose a model from the dropdown list.", 422, provider)
+    if provider == Provider.LM_STUDIO and not model:
+        return settings_page(
+            request, "Enter the model identifier shown in LM Studio.", 422, provider
+        )
+    prefix = "" if provider == Provider.GEMINI else f"{provider}_"
     try:
         values = WritingSettings.model_validate(
-            {k: str(form.get(k, "")) for k in ("paper", "model", "guidance")}
+            {
+                **current.model_dump(),
+                "provider": provider,
+                field: model,
+                "paper": form.get("paper"),
+                "guidance": form.get("guidance", ""),
+            }
         )
-        current, _ = request.app.state.career.preferences(owner(request))
-        if values.model not in MODELS_BY_ID and values.model != current.model:
-            return settings_page(request, "Choose a model from the dropdown list.", 422)
-        key = str(form.get("api_key", ""))
+        key = str(form.get(f"{prefix}api_key", ""))
         if len(key) > 512:
             raise ValueError("Invalid key")
         request.app.state.career.set_preferences(
-            owner(request), values, key, remove=form.get("remove_key") == "on"
+            owner(request), values, key, remove=form.get(f"{prefix}remove_key") == "on"
         )
-    except ValueError, ValidationError:
+    except ValueError:
         return settings_page(
             request,
             "Could not save settings. Check the model, paper size and local credential storage.",
             422,
+            provider,
         )
     return RedirectResponse("/settings?saved=1", status_code=303)

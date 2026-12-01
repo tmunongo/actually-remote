@@ -237,3 +237,64 @@ def test_model_dropdown_rejects_unlisted_choices_without_modifying_settings(loca
         assert response.status_code == 422 and "Choose a model" in response.text
         settings, has_key = app.state.career.preferences(owner)
         assert settings.model == "gemini-3.8-flash" and has_key
+
+
+def test_switching_providers_keeps_each_model_and_key_separate(local):
+    from remotefit.career.models import Provider
+
+    app, owner = local
+    store = app.state.career
+    store.set_preferences(owner, WritingSettings(model="gemini-3.8-flash"), "original-google-key")
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        tree = LexborHTMLParser(client.get("/settings").text)
+        token = tree.css_first('input[name="csrf_token"]')
+        assert token is not None
+
+        def save(provider, **fields):
+            return client.post(
+                "/settings",
+                headers={"Origin": "http://localhost:8000"},
+                data={
+                    "csrf_token": token.attributes["value"],
+                    "provider": provider,
+                    "paper": "A4",
+                    "guidance": "Use plain language.",
+                    **fields,
+                },
+            )
+
+        result = save(
+            "groq",
+            groq_model="openai/gpt-oss-20b",
+            groq_api_key="new-groq-key",
+            api_key="ignored-gemini-input",
+            remove_key="on",
+        )
+        assert result.status_code == 200
+        assert store.preferences(owner)[0].selected_model == "openai/gpt-oss-20b"
+        assert store.api_key(owner, Provider.GEMINI) == "original-google-key"
+        assert store.api_key(owner, Provider.GROQ) == "new-groq-key"
+        assert save("lm_studio", lm_studio_model="").status_code == 422
+        assert store.preferences(owner)[0].provider == Provider.GROQ
+        model = "google/gemma-4-e4b:2"
+        assert save("lm_studio", lm_studio_model=model).status_code == 200
+        assert store.api_key(owner, Provider.LM_STUDIO) == ""
+        assert (
+            save("lm_studio", lm_studio_model=model, lm_studio_api_key="local-token").status_code
+            == 200
+        )
+        assert store.api_key(owner, Provider.LM_STUDIO) == "local-token"
+        for page in (client.get("/profile/export"), client.get("/settings")):
+            assert not any(
+                secret in page.text
+                for secret in ("original-google-key", "new-groq-key", "local-token")
+            )
+        assert "ciphertext" not in client.get("/profile/export").text
+        assert (
+            save("groq", groq_model="openai/gpt-oss-20b", groq_remove_key="on").status_code == 200
+        )
+        prefs, keys = CareerStore(app.state.engine).preferences(owner)
+        assert prefs.lm_studio_model == model and prefs.model == "gemini-3.8-flash"
+        assert keys == {Provider.LM_STUDIO, Provider.GEMINI}
+        with pytest.raises(ValueError, match="Groq API key"):
+            store.api_key(owner, Provider.GROQ)

@@ -33,7 +33,7 @@ class FakeWriter:
         self.result = json.dumps(RATING)
         self.error = None
 
-    async def complete(self, api_key, model, instruction, payload, schema):
+    async def complete(self, provider, api_key, model, instruction, payload, schema):
         self.calls.append((model, payload, schema))
         await asyncio.sleep(0)
         if self.error:
@@ -278,3 +278,53 @@ def test_saved_ratings_are_owner_scoped_and_deleted_with_the_account(matching):
     with app.state.engine.begin() as conn:
         conn.execute(delete(users).where(users.c.id == owner))
         assert conn.execute(select(job_matches)).all() == []
+
+
+def test_switch_to_keyless_local_model_invalidates_same_model_name(matching):
+    from remotefit.career.models import Provider
+
+    app, client, owner, writer, token = matching
+    assert calculate(client, token).status_code == 200
+    gemini_model = app.state.career.preferences(owner)[0].model
+    app.state.career.set_preferences(
+        owner, WritingSettings(provider=Provider.LM_STUDIO, lm_studio_model=gemini_model)
+    )
+    assert "Calculate match" in client.get("/jobs/1").text
+    assert calculate(client, token).status_code == 200
+    assert writer.calls[-1][0] == gemini_model
+    assert len(writer.calls) == 2
+
+
+def test_lm_studio_authentication_failure_then_success_with_its_own_token(matching, respx_mock):
+    import httpx
+
+    from remotefit.career.models import Provider
+    from remotefit.documents.writing import ModelWriter
+
+    app, client, owner, _, token = matching
+    app.state.matching.writer = ModelWriter("http://127.0.0.1:4321/v1")
+    settings = WritingSettings(provider=Provider.LM_STUDIO, lm_studio_model="local/Gemma 4")
+    app.state.career.set_preferences(owner, settings)
+    endpoint = respx_mock.post("http://127.0.0.1:4321/v1/chat/completions")
+    endpoint.respond(401, json={"error": "PRIVATE_CAREER_TEXT"})
+    failed = calculate(client, token)
+    assert failed.status_code == 422 and "LM Studio requires a valid API token" in failed.text
+    assert "PRIVATE_CAREER_TEXT" not in failed.text
+    assert "Authorization" not in endpoint.calls.last.request.headers
+
+    app.state.career.set_preferences(owner, settings, "local-api-token")
+    endpoint.mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(RATING)}, "finish_reason": "stop"}]
+            },
+        )
+    )
+    assert calculate(client, token).status_code == 200
+    request = endpoint.calls.last.request
+    assert request.headers["Authorization"] == "Bearer local-api-token"
+    body = json.loads(request.content)
+    assert body["response_format"]["json_schema"]["name"] == "MatchRating"
+    assert body["model"] == "local/Gemma 4"
+    assert calculate(client, token).status_code == 200 and endpoint.call_count == 2

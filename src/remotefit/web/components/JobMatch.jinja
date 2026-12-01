@@ -14,7 +14,7 @@
     <p class="help">{{ job.match.unavailable }}</p>
     {% if job.match.setup_url %}<p><a href="{{ job.match.setup_url }}">{{ 'Open Career' if job.match.setup_url == '/career' else 'Open Settings' }}</a></p>{% endif %}
   {% elif job.match %}
-    <p class="help">Compare this job’s requirements with your career profile. Calculated only when you request it, using your Gemini key and selected model.</p>
+    <p class="help">Compare this job’s requirements with your career profile. Calculated only when you request it, using the provider and model selected in Settings.</p>
     <form method="post" action="/jobs/{{ job.id }}/match" hx-post="/jobs/{{ job.id }}/match" hx-target="#job-match-{{ job.id }}" hx-swap="outerHTML" hx-disabled-elt="find button" hx-sync="this:drop">
       <input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
       <input type="hidden" name="query_string" value="{{ query.pairs() | urlencode }}">

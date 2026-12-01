@@ -6,7 +6,8 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-REQUEST_TIMEOUT_SECONDS = 60
+from remotefit.career.models import Provider
+
 FailureStage = Literal["prepare", "provider", "response", "sources", "pdf", "saving"]
 
 
@@ -66,72 +67,59 @@ def _request_problem(error: Exception) -> str:
         (r"response_?format|schema", "response schema"),
     ):
         if re.search(pattern, message, flags=re.I):
-            return f" Google rejected the {parameter} setting for this request."
+            return f" The provider rejected the {parameter} setting for this request."
     return " The model or request format was not accepted."
 
 
-def failure_message(error: Exception, model: str, stage: FailureStage) -> str:
-    selected = (
-        model if re.fullmatch(r"gemini-[a-zA-Z0-9_.-]{1,90}", model) else "Selected Gemini model"
-    )
+def provider_problem(error: Exception, provider: Provider) -> str:
+    name = provider.label
     status = provider_status(error)
     if status == 503:
-        detail = (
-            "Google could not serve the request because of high demand "
-            "or temporary unavailability (HTTP 503)." + _retry_delay(error)
+        return (
+            f"{name} is temporarily unavailable or experiencing high demand (HTTP 503)."
+            + _retry_delay(error)
         )
-    elif status == 429:
-        detail = "Google's request or token quota was reached (HTTP 429)." + _retry_delay(error)
-    elif status == 401:
-        detail = "Google rejected the API key (HTTP 401). Replace it in Settings."
-    elif status == 403:
-        detail = (
-            "Google denied access (HTTP 403). Check this model's availability, project "
-            "billing and API key restrictions."
+    if status == 429:
+        return f"{name}'s request or token quota was reached (HTTP 429)." + _retry_delay(error)
+    if status == 401:
+        if provider == Provider.LM_STUDIO:
+            return "LM Studio requires a valid API token (HTTP 401). Enter it in Settings."
+        return f"{name} rejected the API key (HTTP 401). Check it in Settings."
+    if status == 403:
+        return f"{name} denied access (HTTP 403). Check model availability and API key permissions."
+    if status == 402:
+        return f"{name} requires billing or additional API credits (HTTP 402)."
+    if status == 404:
+        return (
+            f"{name} could not find this model or endpoint (HTTP 404). Check the model in Settings."
         )
-    elif status == 402:
-        detail = (
-            "Google requires billing or additional API credits (HTTP 402). Check your "
-            "Google project."
+    if status == 408:
+        return (
+            f"{name}'s request deadline expired (HTTP 408). Retry later or choose a faster model."
         )
-    elif status == 404:
-        detail = (
-            "Google could not find this model (HTTP 404). Choose an available model in Settings."
-        )
-    elif status == 408:
-        detail = (
-            "Google's request deadline expired (HTTP 408). Retry later or choose a faster model."
-        )
-    elif status in {400, 422}:
-        detail = (
-            f"Google rejected the generation request (HTTP {status})."
+    if status in {400, 422}:
+        return (
+            f"{name} rejected the request (HTTP {status})."
             + _request_problem(error)
-            + " Choose another model or check for an app update."
+            + " Check your selected model."
         )
-    elif status is not None and status >= 500:
-        detail = f"Google encountered a temporary server error (HTTP {status})." + _retry_delay(
-            error
-        )
-    elif status is not None:
-        detail = (
-            f"Google's response could not be processed (HTTP {status}). "
-            "Try another model; if it continues, check for an app update."
-        )
-    elif type(error).__name__ in {
+    if status is not None and status >= 500:
+        return f"{name} encountered a temporary server error (HTTP {status})." + _retry_delay(error)
+    if status is not None:
+        return f"{name}'s response could not be processed (HTTP {status}). Check Settings."
+    if type(error).__name__ in {
         "APITimeoutError",
         "TimeoutException",
         "ReadTimeout",
         "ConnectTimeout",
         "WriteTimeout",
         "PoolTimeout",
-    }:
-        detail = (
-            f"The Google request timed out after {REQUEST_TIMEOUT_SECONDS} seconds. "
-            "Google may be busy; retry later or choose a faster model."
+    } or isinstance(error, TimeoutError):
+        return (
+            f"The {name} request timed out. The request limit is {provider.timeout} seconds. "
+            "Retry later or choose a faster model."
         )
-    elif isinstance(error, TimeoutError):
-        detail = "Generation exceeded its time limit. Retry later or choose a faster model."
-    elif type(error).__name__ in {
+    if type(error).__name__ in {
         "APIConnectionError",
         "ConnectError",
         "ReadError",
@@ -139,10 +127,27 @@ def failure_message(error: Exception, model: str, stage: FailureStage) -> str:
         "NetworkError",
         "ProxyError",
     }:
-        detail = (
-            "The connection to Google failed. Check your internet connection or proxy, then retry."
+        if provider == Provider.LM_STUDIO:
+            return "Start the LM Studio server and check its address in Settings."
+        return (
+            f"The connection to {name} failed. Check your internet connection or proxy, then retry."
         )
-    elif isinstance(error, SelectionError):
+    if isinstance(error, ModelResponseError):
+        return {
+            "incomplete": f"{name} stopped before completing the response. Try another model.",
+            "blocked": f"{name} blocked the response. Review the supplied text before retrying.",
+            "failed": f"{name} reported that generation failed. Try another model.",
+            "invalid": f"{name} returned an unexpected format. Check the model and endpoint.",
+        }.get(error.reason, f"{name} returned no document text. Try again or choose another model.")
+    return ""
+
+
+def failure_message(error: Exception, model: str, stage: FailureStage, provider: Provider) -> str:
+    selected = model if re.fullmatch(r"[a-zA-Z0-9_./:@+-]{1,200}", model) else provider.label
+    detail = provider_problem(error, provider)
+    if detail:
+        return f"{selected}: {detail} Your saved documents are unchanged."
+    if isinstance(error, SelectionError):
         detail = {
             "unknown_achievement": (
                 "The response selected an achievement that is missing or excluded from "
@@ -151,9 +156,6 @@ def failure_message(error: Exception, model: str, stage: FailureStage) -> str:
             "duplicate_achievement": "The response selected the same achievement more than once.",
             "unsupported_metric": (
                 "The response added a numeric claim unsupported by its source achievement."
-            ),
-            "invalid_skill": (
-                "The response selected a skill that isn't in this application's career snapshot."
             ),
         }.get(
             error.reason, "The response contained an invalid achievement selection."
@@ -174,24 +176,6 @@ def failure_message(error: Exception, model: str, stage: FailureStage) -> str:
             "The response didn't match the required document format ("
             + ", ".join(sorted(fields))
             + "). Generate a new candidate or try another model."
-        )
-    elif isinstance(error, ModelResponseError):
-        detail = {
-            "incomplete": (
-                "Google stopped before completing the document response. Generate a new "
-                "candidate or try a faster model."
-            ),
-            "blocked": (
-                "Google blocked the response. Review the job description and writing "
-                "guidance before retrying."
-            ),
-            "failed": (
-                "Google reported that document generation failed. Retry later or choose "
-                "another model."
-            ),
-        }.get(
-            error.reason,
-            "Google returned no document text. Generate a new candidate or try another model.",
         )
     elif stage == "pdf":
         detail = (

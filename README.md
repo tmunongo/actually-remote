@@ -2,8 +2,8 @@
 
 A local workspace for finding globally available remote jobs and preparing
 applications you can edit before sending. Browse employer ATS boards, keep your
-career history and achievement bank, generate tailored documents with your own
-Gemini key, and export a résumé and cover letter as PDFs.
+career history and achievement bank, generate tailored documents with Gemini, Groq, or
+a local model in LM Studio, and export a résumé and cover letter as PDFs.
 
 ## Run locally
 
@@ -84,11 +84,20 @@ employer and role, the first page, and board coverage.
    Add/edit roles, projects, education, skills and as many achievements as useful.
    Choose which entries belong in the concise base résumé separately from the
    wider bank. Exclude achievements that should not be sent to the writer.
-2. Open **Settings** and enter your Gemini API key, preferred model and writing
-   guidance. Choose a text model from the dropdown; it includes the current
-   Gemini 4 models and Flash-Lite options from [Google’s model guide](https://aistudio.google.com/docs/choosing-a-model).
-   New workspaces default to Gemini 4 Hydrogen; existing selections are preserved.
-   A4 is the default; Letter is available for each application.
+2. Open **Settings**, choose your AI provider and model, then save. The selection
+   applies to document generation, fitting and job matching. Each provider remembers
+   its own model and credentials.
+   - **Gemini** uses your Google API key and defaults to Gemini 4 Hydrogen.
+   - **Groq** uses your [Groq API key](https://console.groq.com/keys). Choose
+     GPT-OSS 120B or 20B. Both support [structured responses](https://console.groq.com/docs/structured-outputs).
+   - **LM Studio** uses the server on your machine. Load Gemma or another model
+     that supports structured output, start the server in the **Developer** tab,
+     and copy its exact API identifier into Settings. Enter an API token if your
+     server requires authentication. See [LM Studio’s server instructions](https://lmstudio.ai/docs/developer/openai-compat/structured-output).
+
+   Native installs connect to `http://127.0.0.1:1234/v1`. Docker Compose uses
+   `http://host.docker.internal:1234/v1` to reach the host. To use another address,
+   set `LM_STUDIO_BASE_URL` to the API base URL reachable from the app and restart it.
 3. Click **Generate application** on a job, or create an application from a pasted
    description. The full stored description is used, rather than the public excerpt.
 4. Edit the Markdown beside the PDF preview. Edits autosave with revision history;
@@ -100,14 +109,14 @@ employer and role, the first page, and board coverage.
    PDF or both in a ZIP. Open the employer’s application page and mark the job
    applied when you have actually applied.
 
-The bank is separate from the short résumé: Gemini selects relevant achievements
+The bank is separate from the short résumé: the selected model chooses relevant achievements
 and lightly adapts their wording. Contact details, employers, titles, dates and
 education come from your saved facts. Generated wording still needs your review.
 
 Open a job and choose **Calculate match** to rate its fit with your saved career
-profile out of 100, with strengths and gaps. This uses your Gemini key and selected
-model only when requested; browsing and opening jobs never generate ratings.
-Saved ratings are reused until the career facts, job description or model change.
+profile out of 100, with strengths and gaps. This uses your selected provider and model
+only when requested; browsing and opening jobs never generate ratings.
+Saved ratings are reused until the career facts, job description, provider or model change.
 Career fit is separate from remote hiring eligibility and is not a hiring prediction.
 
 Initial generation targets a substantial page with fixed 11-point typography.
@@ -120,7 +129,7 @@ replace manual edits. Multi-page export requires an explicit choice.
 
 If generation fails, its status explains the selected model, provider HTTP error
 or request timeout, and what to try next. **Retry generation** (or **Retry fitting**)
-uses your current model settings. Failed requests are never retried automatically;
+uses your current provider and model. Failed requests are never retried automatically;
 saved edits remain intact. Invalid document responses, unsupported achievement
 claims and PDF rendering failures have separate messages.
 
@@ -135,22 +144,21 @@ has no runtime dependency on the original `resume-markdown` checkout.
 
 ## Local data and credentials
 
-The Gemini key is encrypted in SQLite using a private 32-byte key file at
-`data/.credentials.key` (next to the configured database). It is not displayed
-again, logged, included in document snapshots, or included in JSON exports.
-Keep this hidden file when moving or restoring the database. If it is missing,
-restore it or enter a replacement Gemini key in Settings.
+Provider credentials are encrypted separately in SQLite using the private 32-byte
+key file at `data/.credentials.key` beside the database. Keep this file when
+moving or restoring the database. You can also enter replacement keys in Settings.
+Document snapshots, logs, and JSON exports exclude provider credentials.
 
-Career data and drafts stay local. Explicit generation/fitting sends the necessary
-text to Google using your key; interaction storage is disabled with `store=false`.
-Google’s API terms still govern processing. Browsing, editing and PDF export do
-not require a Gemini key or call an AI provider.
+Generation, fitting, and match calculation send the necessary career and job
+information only to the provider you selected. Gemini requests disable interaction
+storage with `store=false`. LM Studio requests go directly from the app to the
+configured server. Browsing, editing, and exporting PDFs work offline.
 
 For a complete local backup, stop the app and copy the database directory,
 including the hidden credential key. The database also contains document
 revisions and original import sources. Hiring preferences provide a JSON data
-export, excluding the saved Gemini credential. Historical encrypted backup tools
-remain available; their independent `BACKUP_KEY` is separate from the Gemini
+export, excluding saved provider credentials. Historical encrypted backup tools
+remain available; their independent `BACKUP_KEY` is separate from the provider
 credential key.
 
 The app rejects multiple legacy account owners rather than merging private work.
@@ -167,7 +175,7 @@ uv run just browser-check
 
 Browser checks use isolated synthetic data and a fake writer. They require local
 Chrome, `CHROME_PATH`, or `uv run playwright install chromium`. The automated
-suite makes no live Gemini calls. Acceptance evidence for the five implementation
+suite makes no live model calls. Acceptance evidence for the five implementation
 epochs is in [docs/local-epochs.md](docs/local-epochs.md).
 
 For optional local containers, run `docker compose up --build`; the published

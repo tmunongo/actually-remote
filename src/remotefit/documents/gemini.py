@@ -1,36 +1,14 @@
 """Stateless Gemini calls; the writer never owns document persistence."""
 
 import json
-from typing import Protocol
 
 from google import genai
 from google.genai import types
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from remotefit.career.gemini_models import MODELS_BY_ID
-from remotefit.documents.errors import REQUEST_TIMEOUT_SECONDS, ModelResponseError
-
-
-class SelectedAchievement(BaseModel):
-    source_id: str
-    text: str = Field(min_length=1, max_length=3000)
-
-
-class TailoredApplication(BaseModel):
-    summary: str = Field(max_length=1500)
-    skill_indices: list[int] = Field(default_factory=list)
-    achievements: list[SelectedAchievement] = Field(min_length=1, max_length=30)
-    cover_body: str = Field(min_length=1, max_length=12000)
-
-
-class FitProposal(BaseModel):
-    resume_md: str = Field(min_length=1, max_length=100000)
-
-
-class Writer(Protocol):
-    async def complete(
-        self, api_key: str, model: str, instruction: str, payload: dict, schema: type[BaseModel]
-    ) -> str: ...
+from remotefit.career.models import Provider
+from remotefit.documents.errors import ModelResponseError
 
 
 class GeminiWriter:
@@ -40,7 +18,7 @@ class GeminiWriter:
         client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
-                timeout=REQUEST_TIMEOUT_SECONDS * 1000,
+                timeout=Provider.GEMINI.timeout * 1000,
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
         )

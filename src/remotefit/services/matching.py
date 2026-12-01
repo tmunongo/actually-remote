@@ -1,4 +1,4 @@
-"""Explicit, cached Gemini ratings; reading a match never calls the provider."""
+"""Explicit, cached model ratings; reading a match never calls the provider."""
 
 import asyncio
 import hashlib
@@ -6,9 +6,10 @@ import json
 
 from pydantic import ValidationError
 
+from remotefit.career.models import Provider, WritingSettings
 from remotefit.career.store import CareerStore
-from remotefit.documents.errors import REQUEST_TIMEOUT_SECONDS, provider_status
-from remotefit.documents.gemini import GeminiWriter, Writer
+from remotefit.documents.errors import provider_problem
+from remotefit.documents.writing import Writer
 from remotefit.domain.matching import JobMatchView, MatchRating
 from remotefit.store.matching import MatchStore
 
@@ -30,15 +31,15 @@ PROMPT_VERSION = 1
 
 
 class JobMatchService:
-    def __init__(self, store: MatchStore, career: CareerStore, writer: Writer | None = None):
+    def __init__(self, store: MatchStore, career: CareerStore, writer: Writer):
         self.store, self.career = store, career
-        self.writer = writer or GeminiWriter()
+        self.writer = writer
         # Recheck the saved result inside the slot so double clicks share one paid call.
         self.slot = asyncio.Lock()
 
-    def _inputs(self, owner: int, job: dict) -> tuple[dict, str, str, bool]:
+    def _inputs(self, owner: int, job: dict) -> tuple[dict, WritingSettings, str, bool]:
         profile, _, _ = self.career.get(owner)
-        settings, has_key = self.career.preferences(owner)
+        settings, keys = self.career.preferences(owner)
         payload = {
             "job": {
                 "company": job["company_name"],
@@ -63,20 +64,25 @@ class JobMatchService:
                 ],
             },
         }
-        fingerprint = hashlib.sha256(
-            json.dumps(
-                {"payload": payload, "model": settings.model, "version": PROMPT_VERSION},
-                sort_keys=True,
-            ).encode()
-        ).hexdigest()
-        return payload, settings.model, fingerprint, has_key
+        identity = {"payload": payload, "model": settings.selected_model, "version": PROMPT_VERSION}
+        # Retain existing cached Gemini ratings across the upgrade.
+        if settings.provider != Provider.GEMINI:
+            identity["provider"] = settings.provider
+        fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        return payload, settings, fingerprint, settings.provider in keys
 
     def view(self, owner: int, job: dict) -> JobMatchView:
-        payload, _, fingerprint, has_key = self._inputs(owner, job)
-        return self._view(owner, job["id"], payload, fingerprint, has_key)
+        payload, settings, fingerprint, has_key = self._inputs(owner, job)
+        return self._view(owner, job["id"], payload, fingerprint, settings.provider, has_key)
 
     def _view(
-        self, owner: int, job_id: int, payload: dict, fingerprint: str, has_key: bool
+        self,
+        owner: int,
+        job_id: int,
+        payload: dict,
+        fingerprint: str,
+        provider: Provider,
+        has_key: bool,
     ) -> JobMatchView:
         rating = self.store.get(owner, job_id, fingerprint)
         if rating:
@@ -89,38 +95,36 @@ class JobMatchService:
             )
         if not payload["job"]["description"].strip():
             return JobMatchView(unavailable="This job has no stored description to assess.")
-        if not has_key:
+        if not has_key and provider != Provider.LM_STUDIO:
             return JobMatchView(
-                unavailable="Add your Gemini API key in Settings to calculate a match.",
+                unavailable=f"Add your {provider.label} API key in Settings to calculate a match.",
                 setup_url="/settings",
             )
         return JobMatchView()
 
     async def calculate(self, owner: int, job: dict) -> MatchRating:
+        payload, settings, fingerprint, has_key = self._inputs(owner, job)
+        provider = settings.provider
         async with self.slot:
-            payload, model, fingerprint, has_key = self._inputs(owner, job)
-            view = self._view(owner, job["id"], payload, fingerprint, has_key)
+            view = self._view(owner, job["id"], payload, fingerprint, provider, has_key)
             if view.rating:
                 return view.rating
             if view.unavailable:
                 raise ValueError(view.unavailable)
-            key = self.career.api_key(owner)
+            key = self.career.api_key(owner, provider)
             try:
-                async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS + 10):
-                    raw = await self.writer.complete(key, model, INSTRUCTION, payload, MatchRating)
+                raw = await self.writer.complete(
+                    provider, key, settings.selected_model, INSTRUCTION, payload, MatchRating
+                )
                 rating = MatchRating.model_validate_json(raw)
             except ValidationError:
                 raise ValueError(
                     "The model returned an invalid match rating. Try calculating again."
                 ) from None
             except Exception as exc:
-                status = provider_status(exc)
-                message = (
-                    "Could not calculate a match. Check your Gemini key and model in Settings, "
-                    "then try again."
-                    if status in {400, 401, 403, 404, 422}
-                    else "Could not calculate a match. The model may be busy; try again shortly."
+                detail = (
+                    provider_problem(exc, provider) or "Check the model in Settings and try again."
                 )
-                raise ValueError(message) from None
+                raise ValueError(f"Could not calculate a match. {detail}") from None
             self.store.save(owner, job["id"], fingerprint, rating)
             return rating

@@ -84,9 +84,11 @@ class PersonalStore:
                     ).mappings()
                 ]
             result["writing_settings"] = [
-                {k: v for k, v in row.items() if k != "key_ciphertext"}
+                dict(row)
                 for row in conn.execute(
-                    select(writing_settings).where(writing_settings.c.user_id == user_id)
+                    select(writing_settings.c.user_id, writing_settings.c.data_json).where(
+                        writing_settings.c.user_id == user_id
+                    )
                 ).mappings()
             ]
             result["login_tokens"] = [

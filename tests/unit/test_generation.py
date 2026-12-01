@@ -5,8 +5,8 @@ import pytest
 
 from remotefit.career.models import Achievement, CareerBlock, CareerProfile, WritingSettings
 from remotefit.career.store import Conflict
-from remotefit.documents.gemini import FitProposal, TailoredApplication
 from remotefit.documents.generation import Generation
+from remotefit.documents.writing import FitProposal, TailoredApplication
 from remotefit.settings import Settings
 from remotefit.store.migrate import migrate
 from remotefit.web.app import create_app
@@ -20,7 +20,7 @@ class Writer:
         self.failure = failure
         self.calls = 0
 
-    async def complete(self, api_key, model, instruction, payload, schema):
+    async def complete(self, provider, api_key, model, instruction, payload, schema):
         self.calls += 1
         if self.release:
             await self.release.wait()
@@ -116,9 +116,9 @@ def test_sparse_one_page_generation_adds_unused_source_evidence(local):
     draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
 
     class ExpandingWriter(Writer):
-        async def complete(self, api_key, model, instruction, payload, schema):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
             output = json.loads(
-                await super().complete(api_key, model, instruction, payload, schema)
+                await super().complete(provider, api_key, model, instruction, payload, schema)
             )
             if self.calls > 1:
                 assert "fitting_feedback" in payload
@@ -155,9 +155,9 @@ def test_provider_failure_during_sparse_refinement_preserves_valid_proposal(loca
         status_code = 503
 
     class FailingRefinementWriter(Writer):
-        async def complete(self, api_key, model, instruction, payload, schema):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
             assert schema is TailoredApplication
-            output = await super().complete(api_key, model, instruction, payload, schema)
+            output = await super().complete(provider, api_key, model, instruction, payload, schema)
             if self.calls == 2:
                 assert "fitting_feedback" in payload
                 raise ProviderFailure("synthetic-key PRIVATE_CAREER_TEXT")
@@ -195,9 +195,9 @@ def test_page_refinement_is_bounded_and_keeps_best_one_page_candidate(local, ref
     draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
 
     class RefiningWriter(Writer):
-        async def complete(self, api_key, model, instruction, payload, schema):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
             output = json.loads(
-                await super().complete(api_key, model, instruction, payload, schema)
+                await super().complete(provider, api_key, model, instruction, payload, schema)
             )
             if self.calls > 1 and refinement == "overflows":
                 output["summary"] = "Reliable production database and tooling experience. " * 28
@@ -311,7 +311,7 @@ def test_gemini_adapter_uses_stateless_requests_without_key_in_payload(
 ):
     from types import SimpleNamespace
 
-    from remotefit.documents.gemini import GeminiWriter, TailoredApplication
+    from remotefit.documents.gemini import GeminiWriter
 
     captured = {}
 
@@ -383,9 +383,9 @@ def test_job_generate_uses_full_stored_description_and_does_not_mark_applied(loc
         )
 
     class CaptureWriter(Writer):
-        async def complete(self, api_key, model, instruction, payload, schema):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
             assert payload["job"]["description"] == full
-            return await super().complete(api_key, model, instruction, payload, schema)
+            return await super().complete(provider, api_key, model, instruction, payload, schema)
 
     app.state.generation.writer = CaptureWriter(source)
     with TestClient(app, base_url="http://localhost:8000") as client:
@@ -415,9 +415,9 @@ def test_unknown_sources_and_invented_metrics_are_rejected(local, bad):
     app, owner, draft, source = local
 
     class InvalidWriter(Writer):
-        async def complete(self, api_key, model, instruction, payload, schema):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
             output = json.loads(
-                await super().complete(api_key, model, instruction, payload, schema)
+                await super().complete(provider, api_key, model, instruction, payload, schema)
             )
             if bad == "unknown-source":
                 output["achievements"][0]["source_id"] = "not-in-the-bank"
@@ -450,9 +450,9 @@ def test_one_page_fitting_budget_is_bounded_and_remaining_overflow_is_visible(lo
     draft = app.state.documents.create(owner, json.loads(saved["job_snapshot_json"]), profile, "A4")
 
     class LongWriter(Writer):
-        async def complete(self, api_key, model, instruction, payload, schema):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
             output = json.loads(
-                await super().complete(api_key, model, instruction, payload, schema)
+                await super().complete(provider, api_key, model, instruction, payload, schema)
             )
             output["summary"] = "Practical backend systems engineering experience. " * 30
             output["achievements"][0]["text"] = (
@@ -482,8 +482,6 @@ def test_one_page_fitting_budget_is_bounded_and_remaining_overflow_is_visible(lo
 def test_generation_reports_real_sdk_provider_failures_safely(local, monkeypatch, failure):
     import httpx
     from google import genai
-
-    from remotefit.documents.gemini import GeminiWriter
 
     app, owner, draft, _ = local
     calls = []
@@ -527,7 +525,7 @@ def test_generation_reports_real_sdk_provider_failures_safely(local, monkeypatch
         return real_client(api_key=kwargs["api_key"], http_options=options)
 
     monkeypatch.setattr("remotefit.documents.gemini.genai.Client", client_factory)
-    generation = Generation(app.state.documents, app.state.career, GeminiWriter())
+    generation = app.state.generation
 
     async def exercise():
         generation.start(owner, draft, 1)
@@ -551,3 +549,105 @@ def test_generation_reports_real_sdk_provider_failures_safely(local, monkeypatch
         assert "stopped before completing" in message
     assert "synthetic-key" not in message and "PRIVATE_CAREER_TEXT" not in message
     assert app.state.documents.revision(owner, draft)["number"] == 1
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "model", "key", "url"),
+    [
+        (
+            "groq",
+            "openai/gpt-oss-20b",
+            "synthetic-groq",
+            "https://api.groq.com/openai/v1/chat/completions",
+        ),
+        ("lm_studio", "user/gemma:2", "", "http://127.0.0.1:1234/v1/chat/completions"),
+        (
+            "lm_studio",
+            "user/gemma:2",
+            "synthetic-local",
+            "http://127.0.0.1:1234/v1/chat/completions",
+        ),
+    ],
+)
+def test_provider_snapshot_controls_generation_even_after_settings_switch(
+    local, respx_mock, provider_name, model, key, url
+):
+    import httpx
+    from sqlalchemy import select
+
+    from remotefit.career.models import Provider
+    from remotefit.store.models import document_runs
+
+    app, owner, draft, source = local
+    provider = Provider(provider_name)
+    settings = WritingSettings(
+        provider=provider, groq_model="openai/gpt-oss-20b", lm_studio_model="user/gemma:2"
+    )
+    app.state.career.set_preferences(owner, settings, key)
+    generation = app.state.generation
+    fake = Writer(source)
+    schemas = []
+
+    async def respond(request):
+        assert request.headers.get("Authorization") == (f"Bearer {key}" if key else None)
+        body = json.loads(request.content)
+        assert body["model"] == model
+        assert "synthetic-" not in request.content.decode()
+        assert body["response_format"]["type"] == "json_schema"
+        schema_name = body["response_format"]["json_schema"]["name"]
+        schemas.append(schema_name)
+        schema = TailoredApplication if schema_name == "TailoredApplication" else FitProposal
+        content = await fake.complete(
+            provider, key, model, "", json.loads(body["messages"][1]["content"]), schema
+        )
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}, "finish_reason": "stop"}]}
+        )
+
+    endpoint = respx_mock.post(url).mock(side_effect=respond)
+
+    async def exercise():
+        for mode in ("generate", "fit"):
+            app.state.career.set_preferences(owner, settings)
+            generation.start(
+                owner, draft, app.state.documents.revision(owner, draft)["number"], mode
+            )
+            app.state.career.set_preferences(owner, WritingSettings())
+            await finish(generation)
+            run = app.state.documents.runs(owner, draft)[0]
+            assert run["status"] == "ready", run["message"]
+            with app.state.engine.connect() as conn:
+                saved = conn.scalar(
+                    select(document_runs.c.snapshot_json).where(document_runs.c.id == run["id"])
+                )
+            snapshot = json.loads(saved)
+            assert snapshot["provider"] == provider and snapshot["model"] == model
+            assert "synthetic-" not in saved
+
+    asyncio.run(exercise())
+    assert endpoint.called and {"FitProposal", "TailoredApplication"} == set(schemas)
+
+
+@pytest.mark.parametrize(("indices", "include_skill"), [([0, 1, 0, -1], True), ([1], False)])
+def test_generation_keeps_only_skill_rows_selected_from_snapshot(local, indices, include_skill):
+    app, owner, draft, source = local
+
+    class SkillWriter(Writer):
+        async def complete(self, provider, api_key, model, instruction, payload, schema):
+            assert payload["skills"] == [{"index": 0, "text": "Python, SQL"}]
+            raw = await super().complete(provider, api_key, model, instruction, payload, schema)
+            return json.dumps({**json.loads(raw), "skill_indices": indices})
+
+    generation = Generation(app.state.documents, app.state.career, SkillWriter(source))
+
+    async def exercise():
+        generation.start(owner, draft, 1, initial=True)
+        await finish(generation)
+
+    asyncio.run(exercise())
+    run = app.state.documents.runs(owner, draft)[0]
+    assert run["status"] == "ready", run["message"]
+    assert "Unmatched skill selections were omitted" in run["message"]
+    revision = app.state.documents.revision(owner, draft)
+    assert revision["resume_md"].count("- Python, SQL") == int(include_skill)
+    assert "Reduced processing time by 40%" in revision["resume_md"] and revision["cover_md"]

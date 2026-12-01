@@ -343,6 +343,8 @@ writing_settings = table(
     user_id(primary=True),
     text("data_json", required=True, default="{}"),
     text("key_ciphertext"),
+    text("groq_key_ciphertext"),
+    text("lm_studio_key_ciphertext"),
 )
 
 job_matches = table(

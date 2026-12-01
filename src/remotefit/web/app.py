@@ -15,6 +15,7 @@ from remotefit.auth.security import HealthTrustedHostMiddleware, SecurityMiddlew
 from remotefit.career.store import CareerStore
 from remotefit.documents.generation import Generation
 from remotefit.documents.store import DocumentStore
+from remotefit.documents.writing import ModelWriter
 from remotefit.ops.logging import configure
 from remotefit.ops.refresh import CatalogRefresh
 from remotefit.services.catalog import CatalogService
@@ -86,8 +87,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.refresh = CatalogRefresh(app.state.engine, settings)
     app.state.documents = DocumentStore(app.state.engine)
     app.state.career = CareerStore(app.state.engine)
-    app.state.matching = JobMatchService(MatchStore(app.state.engine), app.state.career)
-    app.state.generation = Generation(app.state.documents, app.state.career)
+    writer = ModelWriter(settings.lm_studio_base_url)
+    app.state.matching = JobMatchService(MatchStore(app.state.engine), app.state.career, writer)
+    app.state.generation = Generation(app.state.documents, app.state.career, writer)
     app.state.workspace = LocalWorkspace(app.state.engine)
     app.state.profiles = ProfileService(PersonalStore(app.state.engine))
     app.state.limiter = MemoryRateLimiter(settings.secret_key.get_secret_value())

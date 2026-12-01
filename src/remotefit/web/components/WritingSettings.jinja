@@ -1,16 +1,41 @@
-{#def viewer, countries, settings, has_key, error, saved, model_groups, model_guide, catalog_checked #}
+{#def viewer, countries, settings, selected, providers, saved_keys, groq_models, local_address, error, saved, model_groups, model_guide, catalog_checked #}
+{#css /components/WritingSettings.css #}
 <BaseLayout viewer={{ viewer }} countries={{ countries }} title="Settings">
 <section class="page-column"><p class="eyebrow">Local workspace</p><h1>Settings</h1>
 <p><a href="/profile">Hiring preferences & country →</a></p>
 {% if saved %}<p class="notice" role="status">Settings saved.</p>{% endif %}{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form action="/settings" method="post" autocomplete="off"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}">
-<fieldset><legend>Gemini</legend><p class="help">{{ 'A key is saved locally and encrypted.' if has_key else 'Add your own key to generate application documents.' }} Career information is sent to Google only when you request generation or fitting.</p>
-<label for="api-key">{{ 'Replace API key' if has_key else 'API key' }}</label><input id="api-key" name="api_key" type="password" autocomplete="new-password" maxlength="512">
-{% if has_key %}<label class="check"><input type="checkbox" name="remove_key">Remove saved key</label>{% endif %}
+<fieldset class="provider-settings"><legend>AI provider</legend>
+<label for="provider">Provider</label><select id="provider" name="provider">
+{% for provider in providers %}<option value="{{ provider.value }}"{% if provider == selected %} selected{% endif %}>{{ provider.label }}</option>{% endfor %}
+</select>
+<p class="help">Generating documents, fitting a résumé, and calculating a match send career and job details to the selected provider.</p>
+{% for provider in providers %}
+<div class="provider-fields" data-provider="{{ provider.value }}">
+{% if provider.value == 'gemini' %}
 <label for="model">Model</label><select id="model" name="model" required aria-describedby="model-help">
 {% for group, models in model_groups.items() %}<optgroup label="{{ group }}">{% for model in models %}<option value="{{ model.id }}"{% if model.id == settings.model %} selected{% endif %}>{{ model.label }}</option>{% endfor %}</optgroup>{% endfor %}
 </select>
 <p id="model-help" class="help">Text models from Google's catalogue, checked {{ catalog_checked }}. Access depends on your API key and billing tier. <a href="{{ model_guide }}" target="_blank" rel="noopener noreferrer">Compare models <span class="sr-only">(opens a new tab)</span>↗</a></p>
+{% elif provider.value == 'groq' %}
+<label for="groq-model">Groq model</label><select id="groq-model" name="groq_model">
+{% for model in groq_models %}<option value="{{ model }}"{% if model == settings.groq_model %} selected{% endif %}>{{ model }}</option>{% endfor %}
+</select>
+<p class="help"><a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a Groq API key ↗</a></p>
+{% else %}
+<label for="local-model">LM Studio model identifier</label>
+<input id="local-model" name="lm_studio_model" value="{{ settings.lm_studio_model }}" maxlength="200" placeholder="e.g. google/gemma-4-e4b" aria-describedby="local-model-help">
+<p id="local-model-help" class="help">Start the server in LM Studio’s Developer tab and copy the model’s API identifier. If authentication is enabled, enter your LM Studio token below. The app connects to <code>{{ local_address }}</code>.</p>
+{% endif %}
+{% set prefix = '' if provider.value == 'gemini' else provider.value ~ '_' %}
+<label for="{{ prefix }}api-key">{{ provider.label }} {{ 'API token (optional)' if provider.value == 'lm_studio' else 'API key' }}</label>
+<input id="{{ prefix }}api-key" name="{{ prefix }}api_key" type="password" autocomplete="new-password" maxlength="512">
+{% if provider in saved_keys %}
+<p class="help">A key is saved and encrypted. Leave the field blank to keep it.</p>
+<label class="check"><input type="checkbox" name="{{ prefix }}remove_key">Remove saved {{ provider.label }} key</label>
+{% endif %}
+</div>
+{% endfor %}
 </fieldset><fieldset><legend>Writing & documents</legend>
 <label for="paper">Default page size</label><select id="paper" name="paper">{% for size in ['A4','Letter'] %}<option{% if settings.paper == size %} selected{% endif %}>{{ size }}</option>{% endfor %}</select>
 <label for="guidance">Writing guidance</label><textarea id="guidance" name="guidance" rows="5" maxlength="10000">{{ settings.guidance }}</textarea><p class="help">Describe your preferred voice and anything you want the writer to avoid.</p>
