@@ -1,9 +1,22 @@
 # Actually Remote
 
-A local workspace for finding globally available remote jobs and preparing
-applications you can edit before sending. Browse employer ATS boards, keep your
-career history and achievement bank, generate tailored documents with Gemini, Groq, or
-a local model in LM Studio, and export a résumé and cover letter as PDFs.
+[![Checks](https://github.com/tmunongo/actually-remote/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/tmunongo/actually-remote/actions/workflows/check.yml)
+[![Python 3.15+](https://img.shields.io/badge/Python-3.15%2B-3776ab)](pyproject.toml)
+[![Database: SQLite](https://img.shields.io/badge/Database-SQLite-205e4d)](#local-data-and-credentials)
+
+Find remote jobs that hire where you live. Read the location requirements, track
+the roles you care about, and tailor a résumé and cover letter in one local workspace.
+
+![Jobs workspace with sample listings showing worldwide and region-restricted roles, advertised pay, and the eligibility explanation for a selected job.](docs/images/job-search.png)
+
+## Features
+
+- **Search across job boards.** Browse Greenhouse, Lever, Ashby, and Hacker News. Filter by role, seniority, pay, and location, then save a search to revisit it.
+- **Check hiring eligibility.** See how a posting’s location rules line up with your country, work authorization, and time zone. Open the evidence behind each estimate.
+- **Track applications.** Save promising roles, add private notes, and mark jobs as applied or hidden.
+- **Build a career profile.** Import Markdown or enter roles, projects, education, and achievements by hand. Choose what goes on your base résumé and what’s available for tailoring.
+- **Compare your experience with a role.** Request a fit score, strengths, and gaps using Gemini, Groq, or a local model in LM Studio.
+- **Prepare application documents.** Generate a résumé and cover letter, edit Markdown beside a PDF preview, restore earlier versions, and export either PDF or both in a ZIP.
 
 ## Run locally
 
@@ -19,10 +32,30 @@ uv sync
 uv run remotefit serve
 ```
 
-Open **http://localhost:8000**. The launcher applies migrations and binds to
-loopback. Configuration defaults work without a `.env`; `.env.example` lists the
-optional local settings. SQLite and personal files live in the ignored `data/`
-directory. Existing catalogues and saved work are retained.
+Open [localhost:8000](http://localhost:8000). The launcher applies database
+migrations and binds to loopback. SQLite and personal files live in the ignored
+`data/` directory. The defaults work on first launch. See [.env.example](.env.example)
+for optional settings.
+
+For a local container, run `docker compose up --build`. Compose binds the
+published port to `127.0.0.1` and runs the refresh timer in the web container.
+
+## Browse jobs
+
+The catalogue reads Greenhouse, Lever, and Ashby through their public APIs.
+It also follows the latest monthly **Ask HN: Who is hiring?** thread. Each
+employer comment appears as one listing, with a link to the original application
+instructions. You can also import a supported ATS board through the app.
+
+Select a column heading to sort all matching jobs. Select it again to reverse the
+order. Pay groups listings by currency and pay period, then sorts by the top of
+the posted range. Jobs without comparable pay appear last.
+
+The browser remembers your search text, filters, and sort order when you return to
+Jobs. Opening an explicit search URL uses its filters. Removing a filter or
+resetting to remote jobs also updates the remembered search.
+
+### Refresh the catalogue
 
 The app fetches employer boards automatically on first launch, then every eight
 hours while it is running. A stale catalogue refreshes on startup; restarting a
@@ -30,14 +63,6 @@ fresh catalogue preserves its schedule. The search page shows the last fetch,
 progress and unavailable boards. Reload the search results to see newly fetched
 jobs. Failed or partial fetches retry after 15 minutes; existing listings remain
 available. Jobs disappear only after two complete successful fetches omit them.
-
-Select a column heading to sort all matching jobs. Select it again to reverse the
-order. Pay groups listings by currency and pay period, then sorts by the top of
-the posted range. Jobs without comparable pay appear last.
-
-Applied search text, filters and sort order are remembered in this browser's local
-storage and restored when you return to Jobs. Explicit search URLs take precedence.
-Removing a filter or resetting to remote jobs also updates the remembered filters.
 
 Choose **Refetch jobs** on the Jobs page to fetch fresh listings from all sources.
 It works with automatic refresh turned off and retries boards in the local cooldown.
@@ -53,22 +78,14 @@ Set `INGEST_INTERVAL_HOURS` (6–12, default 8) to change the interval. Set
 For a timer independent of the web process, run `uv run remotefit worker`.
 Both timers share a database lock so only one schedule runs. Manual fetches and
 imports also share a writer lock. A stopped computer or app cannot fetch jobs;
-the next launch catches up when due. Docker Compose starts the same timer in
-the web container automatically.
+the next launch catches up when due.
 
-The catalogue also follows the latest monthly **Ask HN: Who is hiring?** thread.
-Each employer post appears as one listing, even when it mentions several roles.
-Choose **Hacker News** in the Source filter and open the original comment for
-application instructions. When a new thread appears, refreshes follow it and
-the previous month's posts leave search after two successful refreshes.
-To refresh just this source, run `uv run remotefit ingest --source hn`.
+To refresh only Hacker News, run `uv run remotefit ingest --source hn`. When
+a new thread appears, the previous month’s posts leave search after two
+successful refreshes.
 
-Greenhouse, Lever and Ashby boards are read through their public APIs. You can
-also import a supported ATS board through the app or paste any job description
-when creating an application. No employer application is submitted automatically.
-
-To audit the catalogue for a specific country and time zone without changing
-your profile:
+To audit eligibility for a specific country and time zone, pass them on the
+command line. For example, this checks Zimbabwe at UTC+2 with a four-hour tolerance.
 
 ```sh
 uv run python scripts/audit_catalog.py --country ZW --utc-offset 2 --tolerance 4
@@ -79,75 +96,60 @@ employer and role, the first page, and board coverage.
 
 ## Prepare an application
 
-1. Open **Career**. Import a base résumé and a longer achievement document as
-   Markdown, review the extracted facts and any date conflicts, then save.
-   Add/edit roles, projects, education, skills and as many achievements as useful.
-   Choose which entries belong in the concise base résumé separately from the
-   wider bank. Exclude achievements that should not be sent to the writer.
-2. Open **Settings**, choose your AI provider and model, then save. The selection
-   applies to document generation, fitting and job matching. Each provider remembers
-   its own model and credentials.
-   - **Gemini** uses your Google API key and defaults to Gemini 4 Hydrogen.
-   - **Groq** uses your [Groq API key](https://console.groq.com/keys). Choose
-     GPT-OSS 120B or 20B. Both support [structured responses](https://console.groq.com/docs/structured-outputs).
-   - **LM Studio** uses the server on your machine. Load Gemma or another model
-     that supports structured output, start the server in the **Developer** tab,
-     and copy its exact API identifier into Settings. For Gemma 2, keep `gemma-2`
-     in any custom model name so the app uses its user-only prompt format.
-     Enter an API token if your server requires authentication.
-     See [LM Studio’s structured output guide](https://lmstudio.ai/docs/developer/openai-compat/structured-output).
+1. In **Career**, enter your experience or import a résumé and achievement bank
+   from Markdown. Review any date conflicts and choose which entries to include
+   in your base résumé and which achievements to make available for tailoring.
+2. In **Settings**, choose a provider and model for matching, writing, and page fitting.
+   Each provider remembers its own model and credentials.
+3. Open a job and select **Generate application**, or paste a job description to
+   start an application yourself. The writer uses the full description, selects
+   relevant achievements, and draws names, titles, dates, and education from your saved facts.
+4. Edit the résumé and cover letter beside the PDF preview. Changes autosave.
+   **Version history** lets you open, download, or restore an earlier pair of
+   documents. A **Save** button is available when JavaScript is off.
+5. Check the wording, source achievements, and page count. Download either PDF
+   or both in a ZIP, apply on the employer’s site, then mark the job **Applied**.
 
-   For a native install, keep LM Studio on loopback (`http://127.0.0.1:1234/v1`).
-   Docker Compose connects to `http://host.docker.internal:1234/v1`. In LM Studio’s
-   **Developer → Server Settings**, enable **Serve on Local Network** or bind the
-   server to a host address the container can reach. When widening the listener,
-   enable **Require Authentication** and enter the token in the app’s Settings,
-   or restrict access to the container with a firewall. For a different address,
-   set `LM_STUDIO_BASE_URL` to the reachable API base URL and restart the app.
-   See [LM Studio’s server settings](https://lmstudio.ai/docs/developer/core/server/settings).
-3. Click **Generate application** on a job, or create an application from a pasted
-   description. The full stored description is used, rather than the public excerpt.
-4. Edit the Markdown beside the PDF preview. Edits autosave with revision history;
-   a normal Save button also works without JavaScript. Use **Version history** at
-   the top of the editor and **View version** to open an earlier résumé and cover
-   letter together. You can download that version or choose **Use this version**
-   to make a restored copy current.
-5. Review the measured page count and source achievements, then download either
-   PDF or both in a ZIP. Open the employer’s application page and mark the job
-   applied when you have actually applied.
-
-The bank is separate from the short résumé: the selected model chooses relevant achievements
-and lightly adapts their wording. Contact details, employers, titles, dates and
-education come from your saved facts. Generated wording still needs your review.
-
-Open a job and choose **Calculate match** to rate its fit with your saved career
-profile out of 100, with strengths and gaps. This uses your selected provider and model
-only when requested; browsing and opening jobs never generate ratings.
-Saved ratings are reused until the career facts, job description, provider or model change.
-Career fit is separate from remote hiring eligibility and is not a hiring prediction.
-
-Initial generation targets a substantial page with fixed 11-point typography.
-It measures both page count and the fraction of printable height used, with at
-most two extra layout passes: adding unused relevant evidence when the page is
-sparse, or tightening content when it overflows. The best-fitting candidate is
-kept, and remaining underfill or overflow is reported. Later generation and
-**Fit to one page** produce separate candidates for review. They never silently
-replace manual edits. Multi-page export requires an explicit choice.
-
-If generation fails, its status explains the selected model, provider HTTP error
-or request timeout, and what to try next. **Retry generation** (or **Retry fitting**)
-uses your current provider and model. Failed requests are never retried automatically;
-saved edits remain intact. Invalid document responses, unsupported achievement
-claims and PDF rendering failures have separate messages.
-
-To stage existing files from the command line:
+You can also stage a Markdown import from the command line and review it in **Career**.
 
 ```sh
 uv run remotefit career-import /path/to/resume.md /path/to/master_achievements.md
 ```
 
-Then review the proposal at `/career`. Originals stay untouched; this project
-has no runtime dependency on the original `resume-markdown` checkout.
+### Writing providers
+
+| Provider | Setup |
+| --- | --- |
+| Gemini | Enter your Google API key and choose a model. The default is Gemini 4 Hydrogen. |
+| Groq | Enter your Groq API key and choose GPT-OSS 120B or 20B. [Get a key](https://console.groq.com/keys) · [Structured outputs](https://console.groq.com/docs/structured-outputs) |
+| LM Studio | Load a model that supports structured output and start the server in the **Developer** tab. Copy its exact API identifier into Settings. Enter a token if the server requires authentication. [Structured output guide](https://lmstudio.ai/docs/developer/openai-compat/structured-output) |
+
+For a native install, the app connects to LM Studio at `http://127.0.0.1:1234/v1` by default.
+For Gemma 2, keep `gemma-2` in custom model names so the app selects the correct
+prompt format.
+
+Docker Compose connects to `http://host.docker.internal:1234/v1`. In LM Studio’s
+**Developer → Server Settings**, enable **Serve on Local Network** or bind the
+server to a host address the container can reach. When widening the listener,
+enable **Require Authentication** and enter the token in the app, or restrict
+access to the container with a firewall. To use another address, set
+`LM_STUDIO_BASE_URL` and restart the app. [LM Studio server settings](https://lmstudio.ai/docs/developer/core/server/settings)
+
+### Match scores and page fitting
+
+Choose **Calculate match** on a job to compare its requirements with your career
+profile. Your provider returns a score out of 100, strengths, and gaps. The app
+reuses that rating until the career facts, job description, provider, or model change.
+
+The first draft targets one page at 11 points. The app measures how much printable
+space it uses and can make two more passes to add relevant evidence or tighten the
+wording. It keeps the best fit and reports spare space or overflow. **Fit to one
+page** and later generations produce candidates for review. You can also choose
+to export a multi-page résumé.
+
+If generation fails, the status identifies the model and the problem, such as a
+provider timeout, an unsupported claim, or a PDF rendering error. Use **Retry
+generation** or **Retry fitting** to try again with your current settings.
 
 ## Local data and credentials
 
@@ -185,9 +187,7 @@ Chrome, `CHROME_PATH`, or `uv run playwright install chromium`. The automated
 suite makes no live model calls. Acceptance evidence for the five implementation
 epochs is in [docs/local-epochs.md](docs/local-epochs.md).
 
-For optional local containers, run `docker compose up --build`; the published
-port is bound to `127.0.0.1`. Old Kamal/public-launch documents describe the
-superseded hosted design and are not the current installation workflow.
+Older Kamal and public-launch documents describe the former hosted design.
 
 ## Third-party notices
 
