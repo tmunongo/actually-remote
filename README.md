@@ -49,6 +49,13 @@ imports also share a writer lock. A stopped computer or app cannot fetch jobs;
 the next launch catches up when due. Docker Compose starts the same timer in
 the web container automatically.
 
+The catalogue also follows the latest monthly **Ask HN: Who is hiring?** thread.
+Each employer post appears as one listing, even when it mentions several roles.
+Choose **Hacker News** in the Source filter and open the original comment for
+application instructions. When a new thread appears, refreshes follow it and
+the previous month's posts leave search after two successful refreshes.
+To refresh just this source, run `uv run remotefit ingest --source hn`.
+
 Greenhouse, Lever and Ashby boards are read through their public APIs. You can
 also import a supported ATS board through the app or paste any job description
 when creating an application. No employer application is submitted automatically.

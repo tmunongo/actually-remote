@@ -7,7 +7,7 @@ from sqlalchemy import Engine, select, update
 
 from remotefit.domain.jobs import RawJob
 from remotefit.ingest.adapters import ADAPTERS
-from remotefit.store.catalog import boards
+from remotefit.store.catalog import boards, posting_values
 from remotefit.store.models import companies, job_raw, jobs
 
 
@@ -42,7 +42,10 @@ def reparse(engine: Engine, source: str) -> int:
         raw = json.loads(zstandard.ZstdDecompressor().decompress(payload, max_output_size=33554432))
         record = ADAPTERS[source].normalize(RawJob(board=board, payload=raw))
         with engine.begin() as conn:
-            conn.execute(update(jobs).where(jobs.c.id == job).values(**record.model_dump()))
+            values = posting_values(conn, board, record)
+            if values is None:
+                continue
+            conn.execute(update(jobs).where(jobs.c.id == job).values(**values))
         count += 1
     from remotefit.services.assessment import reassess
 

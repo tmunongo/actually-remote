@@ -22,6 +22,7 @@ from tenacity import (
 
 from remotefit.domain.jobs import Board, JobRecord, RawJob
 from remotefit.ingest.adapters import ADAPTERS
+from remotefit.ingest.adapters.hn import fetch_thread
 from remotefit.ops.writer import exclusive_catalog
 from remotefit.store import catalog
 
@@ -47,13 +48,34 @@ class Fetcher:
 
     async def fetch(self, board: Board) -> tuple[bytes | None, dict[str, str]]:
         url = ADAPTERS[board.ats].endpoint(board)
-        host = httpx.URL(url).host
-        headers = {}
+        if board.ats == "hn":
+            # A thread or profile validator says nothing about edits to its comments.
+            size = 0
+
+            async def get_json(item_url: str) -> Any:
+                nonlocal size
+                body, _ = await self._request(item_url)
+                assert body is not None
+                size += len(body)
+                if size > MAX_BYTES:
+                    raise ValueError("Hacker News thread exceeds the snapshot size cap")
+                return json.loads(body)
+
+            comments = await fetch_thread(url, get_json)
+            return json.dumps(comments).encode(), {}
+        headers = None
         if board.snapshot_ids is not None:
+            headers = {}
             if board.etag:
                 headers["If-None-Match"] = board.etag
             if board.last_modified:
                 headers["If-Modified-Since"] = board.last_modified
+        return await self._request(url, headers)
+
+    async def _request(
+        self, url: str, headers: dict[str, str] | None = None
+    ) -> tuple[bytes | None, dict[str, str]]:
+        host = httpx.URL(url).host
         async with self.limits[host]:
             async with asyncio.timeout(60):
                 async for attempt in AsyncRetrying(
@@ -67,7 +89,7 @@ class Fetcher:
                             "GET", url, headers=headers, follow_redirects=False
                         ) as response:
                             if response.status_code == 304:
-                                if board.snapshot_ids is None:
+                                if headers is None:
                                     raise ValueError("Unexpected 304 without a complete snapshot")
                                 return None, dict(response.headers)
                             if response.status_code == 429:

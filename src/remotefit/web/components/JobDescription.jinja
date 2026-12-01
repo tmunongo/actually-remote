@@ -2,6 +2,6 @@
 <section class="job-description" aria-labelledby="description-heading"><h3 id="description-heading">Description</h3>
   {% if job.display_policy == 'full' %}{{ job.description_html_safe | safe }}
   {% elif job.display_policy == 'excerpt' %}<p>{{ job.description }}{% if job.description %}…{% endif %}</p><p class="help">Excerpt · {{ job.attribution }}</p>
-  {% else %}<p>Read the full description on the original posting.</p>{% endif %}
+  {% else %}<p>{{ job.attribution }}. Read the full description on the original posting.</p>{% endif %}
   {% if job.original_url %}<a href="{{ job.original_url }}" rel="noopener noreferrer" target="_blank">Read original posting <span class="sr-only">(opens a new tab)</span></a>{% endif %}
 </section>

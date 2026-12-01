@@ -766,6 +766,27 @@ def test_link_only_source_policy_also_withholds_evidence_quotes(site):
     assert "Restricted 3%" in evidence.text()
 
 
+def test_hacker_news_filter_and_original_comment_link(site):
+    app, client = site
+    url = "https://news.ycombinator.com/item?id=123"
+    with app.state.engine.begin() as conn:
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.id == 1)
+            .values(source="hn", url=url, apply_url=url, description_text="Full employer comment")
+        )
+    browse = LexborHTMLParser(client.get("/?source=hn").text)
+    option = browse.css_first('#source-filter option[value="hn"][selected]')
+    assert option is not None and "Hacker News" in option.text()
+    detail = LexborHTMLParser(client.get("/jobs/1").text)
+    apply = detail.css_first(".apply-link")
+    assert apply is not None and apply.attributes["href"] == url
+    assert "application instructions on Hacker News" in apply.text()
+    description = detail.css_first(".job-description")
+    assert description is not None and "Discovered on Hacker News" in description.text()
+    assert "Full employer comment" not in detail.text()
+
+
 def test_local_progress_notes_searches_and_applied_idempotence(site):
     app, client = site
     token = csrf(client)

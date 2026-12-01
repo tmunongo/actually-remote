@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import zstandard
-from sqlalchemy import Engine, delete, insert, select, update
+from sqlalchemy import Connection, Engine, delete, insert, select, update
 from sqlalchemy.dialects.sqlite import insert as upsert
 
 from remotefit.domain.jobs import Board, JobRecord, RawJob
@@ -142,6 +142,38 @@ def latest_refresh(engine: Engine) -> dict:
     }
 
 
+def posting_values(conn: Connection, board: Board, record: JobRecord) -> dict | None:
+    company_id = board.company_id
+    if record.company_name:
+        # Reuse known employers (including takedowns) without changing their board details.
+        slug = f"{record.source}:{record.company_name.casefold()}"
+        company = conn.execute(
+            select(companies.c.id, companies.c.suppressed_at)
+            .where(
+                (companies.c.name.collate("NOCASE") == record.company_name)
+                | (companies.c.slug == slug)
+            )
+            .order_by(companies.c.suppressed_at.is_not(None).desc(), companies.c.id)
+            .limit(1)
+        ).first()
+        if company:
+            if company.suppressed_at is not None:
+                return None
+            company_id = company.id
+        else:
+            company_id = conn.execute(
+                insert(companies)
+                .values(
+                    name=record.company_name,
+                    slug=slug,
+                    discovered_via=record.url,
+                    first_seen_at=now(),
+                )
+                .returning(companies.c.id)
+            ).scalar_one()
+    return record.model_dump() | {"company_id": company_id}
+
+
 def apply_snapshot(
     engine: Engine,
     board: Board,
@@ -160,17 +192,22 @@ def apply_snapshot(
         for raw, record in parsed:
             existing = (
                 conn.execute(
-                    select(jobs).where(
-                        jobs.c.source == record.source, jobs.c.external_id == record.external_id
-                    )
+                    select(jobs, companies.c.suppressed_at.label("employer_suppressed_at"))
+                    .join(companies)
+                    .where(jobs.c.source == record.source, jobs.c.external_id == record.external_id)
                 )
                 .mappings()
                 .one_or_none()
             )
-            if existing is not None and existing["suppressed_at"] is not None:
+            if existing is not None and (
+                existing["suppressed_at"] is not None
+                or existing["employer_suppressed_at"] is not None
+            ):
                 continue
-            values = record.model_dump() | {
-                "company_id": board.company_id,
+            values = posting_values(conn, board, record)
+            if values is None:
+                continue
+            values |= {
                 "board_id": board.id,
                 "last_seen_at": instant,
                 "closed_at": None,

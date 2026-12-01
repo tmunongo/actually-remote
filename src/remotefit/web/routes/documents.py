@@ -96,6 +96,7 @@ async def job_application(request: Request, job_id: int):
         owner(request),
         {
             "id": job_id,
+            "source": job["source"],
             "company": job["company_name"],
             "title": job["title"],
             "description": job.get("description_text") or "",

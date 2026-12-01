@@ -29,6 +29,7 @@ SCOPE_NAMES = {
     "timezone": "Timezone limits",
     "unknown": "Unspecified",
 }
+SOURCE_NAMES = {"hn": "Hacker News"}
 
 
 class OptionView(BaseModel):
@@ -45,6 +46,7 @@ class ChipView(BaseModel):
 
 class JobView(BaseModel):
     id: int
+    source: str
     title: str
     company: str
     location: str
@@ -303,6 +305,7 @@ class CatalogService:
             eligibility_explanation=explanation,
             evidence=evidence,
             id=row["id"],
+            source=row["source"],
             title=row["title"],
             company=row["company_name"],
             location=row.get("location_raw") or "Location not stated",
@@ -360,7 +363,7 @@ class CatalogService:
             )
             if name == "label" and audience is not None:
                 values |= set(LABELS)
-            labels = SCOPE_NAMES if name == "scope" else {}
+            labels = {"scope": SCOPE_NAMES, "source": SOURCE_NAMES}.get(name, {})
             facets[name] = [
                 OptionView(
                     value=value,
@@ -415,6 +418,8 @@ class CatalogService:
                 }
                 if name == "currency":
                     changes |= {"min_salary": None, "sort": "newest"}
+                if name == "source":
+                    value = SOURCE_NAMES.get(value, value)
                 chips.append(
                     ChipView(
                         label=f"{label}: {value}" if name != "salary" else label,

@@ -84,7 +84,8 @@ sources:
     attribution: "Discovered via Arbeitnow"
     notes: "P6 factual discovery only until display-policy review."
   hn:
-    enabled: false
+    enabled: true
     display_policy: link_only
     attribution: "Discovered on Hacker News"
-    notes: "P6 Firebase API; company links only, no full comment republication."
+    documentation: https://github.com/HackerNews/API
+    notes: "Latest monthly Who is hiring? thread. Link to the original employer comment."

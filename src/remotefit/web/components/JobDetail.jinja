@@ -8,7 +8,7 @@
       <div><dt>Compensation</dt><dd class="detail-salary">{{ job.salary }}</dd></div>
     </dl>
     <div class="detail-actions">
-      {% if job.apply_url %}<a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">Apply on employer’s site <span class="sr-only">(opens a new tab)</span></a>{% endif %}
+      {% if job.apply_url %}<a class="apply-link" href="{{ job.apply_url }}" rel="noopener noreferrer" target="_blank">{{ 'View application instructions on Hacker News' if job.source == 'hn' else 'Apply on employer’s site' }} <span class="sr-only">(opens a new tab)</span></a>{% endif %}
       <form action="/jobs/{{ job.id }}/application" method="post"><input type="hidden" name="csrf_token" value="{{ viewer.csrf_token }}"><button class="secondary">Generate application</button></form>
     </div>
     <Evidence job={{ job }} />

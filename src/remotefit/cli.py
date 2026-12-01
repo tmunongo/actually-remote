@@ -6,12 +6,13 @@ from pathlib import Path
 
 import typer
 
+from remotefit.ingest.adapters import ADAPTERS
 from remotefit.settings import Settings
 from remotefit.store.database import build_engine
 from remotefit.store.migrate import migrate
 
 app = typer.Typer(
-    help="Actually Remote — live ATS jobs and evidence-based eligibility.", no_args_is_help=True
+    help="Actually Remote — live job postings and evidence-based eligibility.", no_args_is_help=True
 )
 
 
@@ -40,12 +41,12 @@ def ingest_command(
     source: str | None = None,
     seeds: Path = Path("config/seeds/companies.csv"),
 ) -> None:
-    """Seed companies and fetch complete snapshots from audited public ATS APIs."""
+    """Seed companies and refresh job boards and the monthly Hacker News hiring thread."""
     from remotefit.ingest.pipeline import ingest
     from remotefit.store.catalog import seed_companies
 
-    if source not in {None, "greenhouse", "lever", "ashby"}:
-        raise typer.BadParameter("Source must be greenhouse, lever, or ashby")
+    if source is not None and source not in ADAPTERS:
+        raise typer.BadParameter(f"Choose a source from {', '.join(ADAPTERS)}")
     settings = Settings()
     engine = build_engine(settings.database_url)
     try:
@@ -69,8 +70,8 @@ def reparse(source: str) -> None:
     """Re-normalize stored raw jobs for a source, without fetching or closing."""
     from remotefit.ingest.reprocess import reparse as run_reparse
 
-    if source not in {"greenhouse", "lever", "ashby"}:
-        raise typer.BadParameter("Source must be greenhouse, lever, or ashby")
+    if source not in ADAPTERS:
+        raise typer.BadParameter(f"Choose a source from {', '.join(ADAPTERS)}")
     engine = build_engine(Settings().database_url)
     try:
         typer.echo(f"Reparsed {run_reparse(engine, source)} jobs.")

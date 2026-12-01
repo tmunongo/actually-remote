@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class Board(BaseModel):
     id: int
     company_id: int
-    ats: Literal["greenhouse", "lever", "ashby"]
+    ats: Literal["greenhouse", "lever", "ashby", "hn"]
     token: str
     etag: str | None = None
     last_modified: str | None = None
@@ -21,6 +21,8 @@ class RawJob(BaseModel):
 
 
 class JobRecord(BaseModel):
+    # Multi-employer feeds identify the employer per posting.
+    company_name: str | None = Field(default=None, exclude=True)
     source: str
     external_id: str
     url: str
